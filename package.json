@@ -1,0 +1,19 @@
+{
+  "description": "ایلقار هاب — پنل حرفه‌ای مدیریت و انتشار همزمان محتوا در تلگرام، بله، روبیکا و ایتا (Ilqar Labs)",
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261207.1",
+    "typescript": "^5.6.0",
+    "wrangler": "^4.171.1"
+  },
+  "name": "ilqar-hub",
+  "private": true,
+  "scripts": {
+    "db:local": "wrangler d1 execute DB --local --file=./migrations/0001_init.sql",
+    "db:remote": "wrangler d1 execute DB --remote --file=./migrations/0001_init.sql",
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev",
+    "typecheck": "tsc --noEmit"
+  },
+  "type": "module",
+  "version": "3.0.0"
+}

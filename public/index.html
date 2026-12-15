@@ -1,0 +1,1562 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ایلقار هاب — پنل حرفه‌ای مدیریت شبکه‌های اجتماعی | Ilqar Labs</title>
+<meta name="description" content="ایلقار هاب: انتشار همزمان، تقویم محتوایی شمسی، اتوماسیون و آمار برای تلگرام، بله، روبیکا و ایتا">
+<meta name="theme-color" content="#0b1220">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css">
+<link rel="stylesheet" href="/hub.css">
+
+</head>
+<body class="pre-auth">
+<div class="shell">
+<aside id="sidebar">
+  <div class="logo"><img src="/icon.svg" alt="ایلقار هاب"><div><b>ایلقار هاب</b><span>Ilqar Hub • Ilqar Labs</span></div></div>
+  <button class="navitem active" data-view="dashboard" onclick="showView('dashboard')"><span class="ic">▦</span>داشبورد</button>
+  <button class="navitem" data-view="compose" onclick="showView('compose')"><span class="ic">✎</span>ساخت محتوا</button>
+  <button class="navitem" data-view="calendar" onclick="showView('calendar')"><span class="ic">▤</span>تقویم محتوایی</button>
+  <button class="navitem" data-view="queue" onclick="showView('queue')"><span class="ic">☰</span>صف انتشار<span class="cnt" id="queueCount"></span></button>
+  <button class="navitem" data-view="library" onclick="showView('library')"><span class="ic">❏</span>کتابخانه محتوا</button>
+  <button class="navitem" data-view="automation" onclick="showView('automation')"><span class="ic">⚡</span>اتوماسیون</button>
+  <button class="navitem" data-view="channels" data-owner="1" onclick="showView('channels')"><span class="ic">◉</span>کانال‌ها</button>
+  <button class="navitem" data-view="analytics" onclick="showView('analytics')"><span class="ic">↗</span>آمار و گزارش</button>
+  <button class="navitem" data-view="history" onclick="showView('history')"><span class="ic">↺</span>تاریخچه</button>
+  <button class="navitem" data-view="team" data-owner="1" onclick="showView('team')"><span class="ic">⚥</span>تیم</button>
+  <button class="navitem" data-view="settings" data-owner="1" onclick="showView('settings')"><span class="ic">⚙</span>تنظیمات</button>
+  <div class="sidefoot">تلگرام • بله • روبیکا • ایتا<br>انتشار همزمان + هوشمند<br><span id="roleBadge" class="badge" style="display:none"></span></div>
+</aside>
+<div class="content">
+<div class="topbar">
+  <div><h1 id="viewTitle">ایلقار هاب</h1><div class="sub">مدیریت حرفه‌ای شبکه‌های اجتماعی — تقویم شمسی، اتوماسیون، آمار</div></div>
+  <div class="sp"></div>
+  <button class="ghost small authed" id="installBtn" style="display:none" onclick="installApp()">نصب اپ</button>
+  <button class="ghost small" onclick="toggleTheme()">روشن / تیره</button>
+  <button class="ghost small authed" onclick="showView('compose')">＋ پست تازه</button>
+  <button class="ghost small authed" onclick="logout()">خروج</button>
+</div>
+<main id="appMain">
+<section id="heroCard">
+  <div class="hero">
+    <h2>همه کانال‌هایتان، یک پنل حرفه‌ای</h2>
+    <p>ایلقار هاب محتوای شما را همزمان در تلگرام، بله، روبیکا و ایتا منتشر می‌کند؛ با تقویم محتوایی شمسی،
+    صف انتشار و پست تکرارشونده، حذف زمان‌دار، اتوماسیون کلمه کلیدی، دکمه‌های تماشا و لینک‌یاب،
+    تبدیل هوشمند کیفیت برای هر پلتفرم، کتابخانه کپشن، آمار تحویل و مدیریت تیم.</p>
+  </div>
+  <div class="featgrid">
+    <div class="feat"><b>انتشار همزمان واقعی</b>متن، عکس، ویدیو، صوت، سند و آلبوم — با کپشن جدا برای هر کانال و کیفیت مخصوص هر پلتفرم (ایتا نسخه کم‌حجم، بقیه نسخه اصلی).</div>
+    <div class="feat"><b>انتشار هوشمند</b>پست کانال تلگرام خودکار به بله، روبیکا و ایتا می‌رود؛ لینک ویدیو دکمه تماشا می‌شود و پست‌های بدون لینک، دکمه لینک‌یاب می‌گیرند.</div>
+    <div class="feat"><b>تقویم و صف</b>تقویم شمسی، زمان‌بندی، تکرار روزانه/هفتگی/ماهانه، حذف خودکار زمان‌دار، برچسب و کمپین برای هر پست.</div>
+    <div class="feat"><b>اتوماسیون</b>قانون کلمه کلیدی بسازید تا هشتگ، متن فروش یا لینک، خودکار به پست‌های مرتبط اضافه شود.</div>
+    <div class="feat"><b>آمار و خروجی</b>نرخ موفقیت هر کانال، نمودار ۱۴ روزه، خطاهای تازه و خروجی CSV از کل تاریخچه.</div>
+    <div class="feat"><b>تیم و امنیت</b>ادمین با دسترسی محدود، توکن‌ها رمزنگاری‌شده، نصب روی گوشی مثل اپ (PWA).</div>
+  </div>
+</section>
+<section id="view-dashboard" style="display:none">
+  <div class="kpis">
+    <div class="kpi"><div class="n" id="kpiTotal">—</div><div class="t">کل پست‌ها</div><div class="d muted" id="kpiLast7"></div></div>
+    <div class="kpi"><div class="n" id="kpiPublished">—</div><div class="t">منتشر شده</div><div class="d up">در هر ۴ کانال</div></div>
+    <div class="kpi"><div class="n" id="kpiScheduled">—</div><div class="t">در صف انتشار</div><div class="d muted" id="kpiUpcoming"></div></div>
+    <div class="kpi"><div class="n" id="kpiRate">—</div><div class="t">نرخ موفقیت تحویل</div><div class="d up">تلاش مجدد خودکار خطاهای موقت</div></div>
+  </div>
+  <div class="cols">
+    <div class="card"><h2>فعالیت ۱۴ روز اخیر</h2><div class="chart" id="chart"></div></div>
+    <div class="card"><h2>سلامت کانال‌ها</h2><div id="channelHealth"></div></div>
+  </div>
+  <div class="cols">
+    <div class="card"><h2>پست‌های در راه</h2><div id="upcomingList"></div></div>
+    <div class="card"><h2>خطاهای تازه</h2><div id="failureList"></div></div>
+  </div>
+</section>
+
+  <div class="card" id="topSmartCard" style="display:none">
+    <button id="smartToggle" class="bigbtn toggle-on" onclick="toggleSmart()">✅ انتشار هوشمند: روشن — برای خاموش کردن بزنید</button>
+    <p class="muted" style="margin:10px 0 0">وقتی خاموش است، پنل دیگر پست‌های تلگرام را برنمی‌دارد — برای تست پنل دیگر، همین‌جا خاموشش کن تا هر دو پنل هم‌زمان یک ربات را پول نکنند و پست‌ها دو بار فوروارد نشوند.</p>
+  </div>
+
+  <div class="card" id="loginCard">
+    <h2>ورود</h2>
+    <div class="row"><input id="email" type="email" placeholder="ایمیل" style="flex:1"><input id="password" type="password" placeholder="رمز عبور" style="flex:1"><button onclick="login()">ورود</button></div>
+    <p class="muted" id="loginMsg"></p>
+    <hr style="border:0;border-top:1px solid #334155;margin:16px 0">
+    <h2>🆕 اولین بار: ساخت حساب مالک</h2>
+    <p class="muted">اگر هنوز حسابی نساخته‌اید، اینجا حساب مالک را بسازید — فقط یک بار. بعد از آن با همان ایمیل و رمز وارد شوید.</p>
+    <div class="row"><input id="setupEmail" type="email" value="javad.rashidi.1995@gmail.com" style="flex:1"><input id="setupPassword" type="password" placeholder="رمز عبور جدید (حداقل ۶ حرف)" style="flex:1"><button onclick="setupOwner()">ساخت حساب مالک</button></div>
+    <p class="muted" id="setupMsg"></p>
+  </div>
+
+  <div class="card" id="composeCard" style="display:none">
+    <h2>✍️ ساخت محتوا — انتشار همزمان</h2>
+    <textarea id="text" placeholder="متن پست…"></textarea>
+    <details style="margin-top:8px"><summary class="muted">کپشن جداگانه برای هر کانال (اختیاری — خالی یعنی همان متن اصلی)</summary>
+      <label>کپشن تلگرام</label><textarea id="cap-telegram" style="min-height:60px"></textarea>
+      <label>کپشن بله</label><textarea id="cap-bale" style="min-height:60px"></textarea>
+      <label>کپشن روبیکا</label><textarea id="cap-rubika" style="min-height:60px"></textarea>
+      <label>کپشن ایتا</label><textarea id="cap-eitaa" style="min-height:60px"></textarea>
+    </details>
+    <label>فایل (تا ۵۰ مگابایت هر فایل — تا ۱۰ فایل برای آلبوم: عکس، صوت، ویدیو، سند)</label>
+    <input id="file" type="file" multiple>
+    <p class="muted" id="fileInfo"></p>
+    <button id="retryConvertBtn" class="ghost" style="display:none" onclick="retryConvert()">🔄 تلاش دوباره تبدیل</button>
+    <p class="muted">اگه فایل اصلی بالای ۵۰ مگ باشه، سرور قبولش نمی‌کنه — اون موقع نسخه کم‌حجمِ تبدیل‌شده به هر ۴ کانال می‌ره.</p>
+    <div class="row" style="margin-top:12px">
+      <button id="publishBtn" onclick="publish()">🚀 انتشار همزمان در ۴ کانال</button>
+      <button class="ghost" onclick="saveDraft()">💾 ذخیره پیش‌نویس</button>
+      <button class="ghost" onclick="previewPost()">👁️ پیش‌نمایش هر کانال</button>
+      <button class="ghost" onclick="loadPosts()">🔄 تازه‌سازی تاریخچه</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <input id="scheduleAt" type="datetime-local" style="flex:1">
+      <button class="ghost" onclick="publishScheduled()">⏰ زمان‌بندی (فقط متن)</button>
+    </div>
+    <div class="grid" style="margin-top:12px">
+      <div><label>برچسب‌ها (با ویرگول)</label><input id="postTags" placeholder="مناجات، ذکر، کمپین رمضان"></div>
+      <div><label>کمپین</label><input id="postCampaign" placeholder="نام کمپین (اختیاری)"></div>
+      <div><label>تکرار پست زمان‌بندی‌شده</label><select id="postRepeat">
+        <option value="">بدون تکرار</option><option value="daily">روزانه</option>
+        <option value="weekly">هفتگی</option><option value="monthly">ماهانه</option></select></div>
+      <div><label>حذف خودکار در (اختیاری)</label><input id="postAutoDelete" type="datetime-local"></div>
+    </div>
+    <p class="muted" id="charCount"></p>
+    <p class="muted" id="publishMsg"></p>
+    <div id="previewBox"></div>
+    <p class="muted">فایل همراه با انتشار مستقیم فوروارد می‌شود و جایی ذخیره نمی‌شود (بدون R2). اگر حجم فایل از هدف فشرده‌سازی (پیش‌فرض ۱۹ مگ) بیشتر باشد، <b>همین‌جا در مرورگر شما</b> تبدیل می‌شود: عکس کوچک‌تر می‌شود، ویدیو ۸۵۴×۴۸۰ با کیفیت حفظ‌شده، صوت MP3 با ۱۲۸k و تگ‌هایش. نسخه اصلی به تلگرام، بله و روبیکا می‌رود و نسخه کم‌حجم فقط به ایتا. فایل‌های کوچک بدون تبدیل و بدون معطلی فرستاده می‌شوند.</p>
+    <div class="row" style="margin-top:10px">
+      <input id="templateName" placeholder="نام قالب" style="flex:1">
+      <button class="ghost" onclick="saveTemplate()">📋 ذخیره به‌عنوان قالب</button>
+    </div>
+    <div id="templatesBox" class="muted" style="margin-top:8px"></div>
+    <div id="draftsBox" class="muted" style="margin-top:8px"></div>
+  </div>
+
+  <div class="card" id="channelsCard" style="display:none">
+    <h2>⚙️ تنظیمات کانال‌ها</h2>
+    <p class="muted">برای هر کانال توکن و آدرس را وارد کنید و «ذخیره» را بزنید — «تست اتصال» هم خودش اول توکن را ذخیره می‌کند، پس لازم نیست جدا «ذخیره» را بزنید. توکن‌ها فقط در همین پنل وارد می‌شوند و رمزنگاری‌شده در D1 ذخیره می‌شوند؛ هرگز در کد یا گیت نمی‌روند. اگر توکن را خالی بگذارید، توکن قبلی (در صورت وجود) حفظ می‌شود. روبیکا: شناسه کانال GUID (c0…) لازم است — با دکمهٔ «🔍 پیدا کردن شناسه کانال» خودش پیدا می‌شود (ربات باید مدیر کانال باشد و یک پست در کانال گذاشته باشید). ایتا: توکن ایتایار + شناسه عددی کانال.</p>
+    <div id="channels"></div>
+  </div>
+
+  <div class="card" id="settingsCard" style="display:none">
+    <h2>⚙️ تنظیمات عمومی</h2>
+    <label><input id="smartEnabled" type="checkbox" style="width:auto"> انتشار هوشمند فعال باشد (تلگرام → بقیه، بررسی هر ۱ دقیقه)</label>
+    <label>هدف فشرده‌سازی برای ایتا (مگابایت)</label>
+    <select id="compressTarget">
+      <option value="12">۱۲ مگابایت</option>
+      <option value="19" selected>۱۹ مگابایت (پیش‌فرض)</option>
+    </select>
+    <p class="muted">بله و روبیکا نسخهٔ باکیفیت (اصل یا تا ۴۹ مگ) را می‌گیرند؛ این هدف فقط اندازهٔ نسخهٔ ایتاست — سقف ایتا ۲۰ مگ است.</p>
+    <div class="row" style="margin-top:12px"><button onclick="saveSettings()">ذخیره تنظیمات عمومی</button></div>
+    <p class="muted" id="settingsMsg"></p>
+  </div>
+
+  <div class="card" id="adminsCard" style="display:none">
+    <h2>👥 مدیریت ادمین‌ها</h2>
+    <p class="muted">فقط مالک این بخش را می‌بیند. ادمین با ایمیل و رمز خودش وارد می‌شود، پست می‌گذارد و تاریخچه را می‌بیند — ولی توکن‌ها و تنظیمات را نمی‌بیند و نمی‌تواند تغییر دهد.</p>
+    <div class="row"><input id="adminEmail" type="email" placeholder="ایمیل ادمین" style="flex:1"><input id="adminPassword" type="password" placeholder="رمز عبور ادمین (حداقل ۶ حرف)" style="flex:1"><button onclick="addAdmin()">➕ افزودن ادمین</button></div>
+    <p class="muted" id="adminMsg"></p>
+    <div id="admins"></div>
+  </div>
+
+  <div class="card" id="smartCard" style="display:none">
+    <h2>🤖 انتشار هوشمند (تلگرام → بقیه)</h2>
+    <p id="smartStatus" class="muted">در حال بررسی…</p>
+    <p class="muted">بررسی هر ۱ دقیقه (حداقل کرون Cloudflare). دکمه لینک زیر پیام تلگرام اول ساخته می‌شود، بعد فایل فوروارد می‌شود. فایل بالای ۲۰ مگابایت را ربات تلگرام تحویل نمی‌دهد — چنین پستی «فایل ناقص» ثبت می‌شود و کامل کردنش یعنی اصل فایل را یک بار از همین پنل همراه با انتشار بفرستید، نه اینکه فقط کپشن برود.</p>
+  </div>
+
+  <div class="card" id="historyCard" style="display:none">
+    <h2>🕘 تاریخچه انتشار</h2>
+    <p class="muted" id="statsLine"></p>
+    <div class="row" style="margin-bottom:10px">
+      <select id="filterKind" onchange="loadPosts()">
+        <option value="">همه نوع‌ها</option>
+        <option value="text">متن</option>
+        <option value="photo">عکس</option>
+        <option value="audio">صوت</option>
+        <option value="video">ویدیو</option>
+        <option value="document">سند</option>
+        <option value="album">آلبوم</option>
+      </select>
+      <label class="muted"><input type="checkbox" id="filterFailed" onchange="loadPosts()" style="width:auto"> فقط ناموفق‌ها</label>
+      <input id="filterText" placeholder="جستجو در متن…" oninput="loadPosts()" style="flex:1">
+    </div>
+    <div id="posts"></div>
+  </div>
+
+<section class="card" id="assistantCard" style="display:none">
+  <h2>دستیار محتوا</h2>
+  <p class="muted">پیشنهاد هشتگ و کپشن بر اساس متن همین پست — آفلاین و بدون هزینه.</p>
+  <div class="row">
+    <button class="ghost" onclick="suggestHashtags()">پیشنهاد هشتگ</button>
+    <button class="ghost" onclick="captionIdeas()">ساخت کپشن</button>
+    <button class="ghost" onclick="bestTime()">بهترین زمان انتشار</button>
+  </div>
+  <div id="assistantOut" style="margin-top:14px"></div>
+</section>
+
+<section class="card" id="view-calendar" style="display:none">
+  <div class="calhead">
+    <button class="ghost small" onclick="calMove(-1)">ماه قبل</button>
+    <b id="calTitle"></b>
+    <button class="ghost small" onclick="calMove(1)">ماه بعد</button>
+    <span class="muted">تقویم شمسی — پست‌های منتشرشده و در صف</span>
+  </div>
+  <div class="cal" id="calGrid"></div>
+  <h2 style="margin-top:22px">پست‌های این ماه</h2>
+  <div id="calList"></div>
+</section>
+
+<section id="view-queue" style="display:none">
+  <div class="card"><h2>صف انتشار</h2><div id="queueScheduled"></div></div>
+  <div class="card"><h2>پیش‌نویس‌ها</h2><div id="queueDrafts"></div></div>
+</section>
+
+<section class="card" id="view-library" style="display:none">
+  <h2>کتابخانه محتوا</h2>
+  <p class="muted">کپشن‌های آماده، ایده‌ها، لینک‌ها و رسانه‌های پرکاربرد را نگه دارید و با یک کلیک در پست بگذارید.</p>
+  <div class="grid">
+    <div><label>عنوان</label><input id="libTitle" placeholder="مثل: کپشن مناجات شب جمعه"></div>
+    <div><label>نوع</label><select id="libKind">
+      <option value="caption">کپشن آماده</option><option value="idea">ایده محتوا</option>
+      <option value="link">لینک</option><option value="media">رسانه</option></select></div>
+  </div>
+  <label>متن</label><textarea id="libBody" style="min-height:80px"></textarea>
+  <div class="grid">
+    <div><label>لینک (اختیاری)</label><input id="libUrl" dir="ltr" style="text-align:left" placeholder="https://…"></div>
+    <div><label>برچسب‌ها</label><input id="libTags" placeholder="مناجات، جمعه"></div>
+  </div>
+  <div class="row" style="margin-top:12px"><button onclick="addLibrary()">افزودن به کتابخانه</button>
+  <input id="libSearch" placeholder="جستجو در کتابخانه…" oninput="renderLibrary()" style="flex:1"></div>
+  <div id="libraryList" style="margin-top:16px"></div>
+</section>
+
+<section class="card" id="view-automation" style="display:none">
+  <h2>قوانین اتوماسیون کلمه کلیدی</h2>
+  <p class="muted">هر پستی (از پنل یا انتشار هوشمند) که کلمه کلیدی را داشته باشد، متن قانون خودکار به انتهایش اضافه می‌شود؛
+  مثل هشتگ‌های ثابت، لینک فروشگاه یا دعوت به عضویت. دکمه‌های تماشا، لینک‌یاب و دکمه فروشگاه هم همیشه فعال‌اند.</p>
+  <div class="grid">
+    <div><label>نام قانون</label><input id="ruleName" placeholder="هشتگ مناجات"></div>
+    <div><label>کلمه کلیدی در متن پست</label><input id="ruleKeyword" placeholder="مناجات"></div>
+  </div>
+  <label>متنی که خودکار اضافه شود</label><textarea id="ruleText" style="min-height:70px" placeholder="#مناجات #دعا — کانال ما: …"></textarea>
+  <div class="row" style="margin-top:12px"><button onclick="addRule()">ساخت قانون</button></div>
+  <div id="rulesList" style="margin-top:16px"></div>
+</section>
+
+<section class="card" id="roadmapCard" style="display:none">
+  <h2>شبکه‌های بعدی</h2>
+  <p class="muted">این شبکه‌ها در نقشه راه ایلقار هاب هستند و با اتصال رسمی هر پلتفرم فعال می‌شوند؛ تا آن روز، انتشارشان جعلی شبیه‌سازی نمی‌شود.</p>
+  <div class="roadmap">
+    <div class="road"><b>اینستاگرام</b>پست، ریلز، استوری<br>نیازمند اتصال رسمی متا</div>
+    <div class="road"><b>واتساپ</b>کانال و پیام<br>نیازمند WhatsApp Business API</div>
+    <div class="road"><b>آپارات / یوتیوب</b>انتشار ویدیو<br>در نقشه راه</div>
+    <div class="road"><b>سروش، گپ، آی‌گپ</b>پیام‌رسان‌های داخلی<br>در نقشه راه</div>
+  </div>
+</section>
+
+<section id="view-analytics" style="display:none">
+  <div class="row" style="margin-bottom:16px">
+    <button onclick="window.open('/api/export','_blank')">خروجی CSV تاریخچه</button>
+    <button class="ghost" onclick="loadDashboard()">تازه‌سازی آمار</button>
+  </div>
+  <div id="analyticsBody"></div>
+</section>
+
+<section class="card" id="view-settings" style="display:none">
+  <h2>اپ و نمایش</h2>
+  <p class="muted">ایلقار هاب روی گوشی مثل اپ نصب می‌شود (PWA) و حالت روشن/تیره دارد.</p>
+  <div class="row">
+    <button class="ghost" onclick="installApp()">نصب اپ روی گوشی</button>
+    <button class="ghost" onclick="toggleTheme()">روشن / تیره</button>
+    <button class="ghost" onclick="logout()">خروج از حساب</button>
+  </div>
+</section>
+</main>
+</div>
+</div>
+<div id="toast"></div>
+<script>
+const PLATFORMS = [["telegram","تلگرام"],["bale","بله"],["rubika","روبیکا"],["eitaa","ایتا"]];
+async function api(path, opts={}) {
+  const r = await fetch(path, { ...opts, headers: { "content-type":"application/json", ...(opts.headers||{}) } });
+  return r.json();
+}
+async function setupOwner() {
+  const email = document.getElementById("setupEmail").value.trim();
+  const password = document.getElementById("setupPassword").value;
+  const msg = document.getElementById("setupMsg");
+  if (!email || password.length < 6) { msg.textContent = "ایمیل را کامل کنید و رمزی با حداقل ۶ حرف بزنید."; return; }
+  msg.textContent = "در حال ساخت حساب…";
+  let r;
+  try {
+    r = await api("/api/setup", { method: "POST", body: JSON.stringify({ email, password }) });
+  } catch (e) { msg.textContent = "خطا در اتصال به سرور — دوباره تلاش کنید."; return; }
+  if (r.ok) {
+    msg.textContent = "حساب مالک ساخته شد ✅ در حال ورود…";
+    document.getElementById("email").value = email;
+    document.getElementById("password").value = password;
+    document.getElementById("setupPassword").value = "";
+    await login();
+    return;
+  }
+  if ((r.error || "").includes("قبلاً ساخته")) {
+    msg.textContent = "حساب ساخته شده — وارد شوید ✅";
+    document.getElementById("email").value = email;
+    document.getElementById("loginMsg").textContent = "حساب شما از قبل ساخته شده — رمزتان را بزنید و وارد شوید.";
+    document.getElementById("password").focus();
+    return;
+  }
+  msg.textContent = "❌ " + (r.error || "ساخت حساب ناموفق بود");
+}
+let meRole = null; // 'owner' | 'admin' | null
+function applyRole() {
+  const isAdmin = meRole === "admin";
+  const badge = document.getElementById("roleBadge");
+  if (meRole) { badge.style.display = ""; badge.textContent = isAdmin ? "ادمین" : "مالک"; }
+  else badge.style.display = "none";
+  // Admins never see channel settings, general settings, or admin management.
+  document.getElementById("channelsCard").style.display = isAdmin ? "none" : "";
+  document.getElementById("settingsCard").style.display = isAdmin ? "none" : "";
+  document.getElementById("adminsCard").style.display = (meRole === "owner") ? "" : "none";
+  // The smart on/off switch (top card) is owner-only too — admins only see the status.
+  const st = document.getElementById("topSmartCard");
+  if (st) st.style.display = isAdmin ? "none" : "";
+  if (meRole === "owner") { loadAdmins(); loadGeneralSettings(); }
+}
+async function loadMe() {
+  try {
+    const r = await api("/api/me");
+    if (r.ok) { meRole = r.role; window.meRole = meRole; document.getElementById("loginCard").style.display = "none"; applyRole(); loadChannels(); loadPosts(); loadSmart(); loadDrafts(); loadTemplates(); if (window.hubOnAuth) hubOnAuth(); }
+  } catch (e) { /* not logged in */ }
+}
+async function login() {
+  const r = await api("/api/login", { method:"POST", body: JSON.stringify({ email: document.getElementById("email").value, password: document.getElementById("password").value }) });
+  document.getElementById("loginMsg").textContent = r.ok ? "وارد شدید ✅" : (r.error || "خطا");
+  if (r.ok) { meRole = r.role || "owner"; window.meRole = meRole; document.getElementById("loginCard").style.display = "none"; applyRole(); loadChannels(); loadPosts(); loadSmart(); loadDrafts(); loadTemplates(); if (window.hubOnAuth) hubOnAuth(); }
+}
+async function loadAdmins() {
+  let r = { admins: [] };
+  try { r = await api("/api/admins"); } catch (e) { return; }
+  const el = document.getElementById("admins");
+  el.innerHTML = (r.admins || []).map(a => `<div class="post"><div>${esc(a.email)}</div><div class="row" style="margin-top:6px"><button class="danger" onclick="removeAdmin('${a.id}')">🗑️ حذف ادمین</button></div></div>`).join("") || '<p class="muted">هنوز ادمینی اضافه نشده است.</p>';
+}
+async function addAdmin() {
+  const msg = document.getElementById("adminMsg");
+  const email = document.getElementById("adminEmail").value.trim();
+  const password = document.getElementById("adminPassword").value;
+  if (!email || password.length < 6) { msg.textContent = "ایمیل معتبر و رمزی با حداقل ۶ حرف وارد کنید."; return; }
+  msg.textContent = "در حال افزودن…";
+  let r;
+  try { r = await api("/api/admins", { method: "POST", body: JSON.stringify({ email, password }) }); }
+  catch (e) { msg.textContent = "خطا در اتصال به سرور — دوباره تلاش کنید."; return; }
+  if (r.ok) { msg.textContent = "ادمین اضافه شد ✅"; document.getElementById("adminEmail").value = ""; document.getElementById("adminPassword").value = ""; loadAdmins(); }
+  else msg.textContent = "❌ " + (r.error || "افزودن ناموفق بود");
+}
+async function removeAdmin(id) {
+  if (!confirm("این ادمین حذف شود؟")) return;
+  const r = await api("/api/admins?id=" + encodeURIComponent(id), { method: "DELETE" });
+  if (r.ok) loadAdmins();
+  else document.getElementById("adminMsg").textContent = "❌ " + (r.error || "حذف ناموفق بود");
+}
+const CHANNEL_DEFAULTS = {
+  telegram: { name: "کتابخوانی معنوی", address: "@spiritual_mind", channel_link: "https://t.me/spiritual_mind", link_finder_url: "https://t.me/spiritual_mind/6597", addressHint: "آیدی کانال با @ — مثل @spiritual_mind" },
+  bale: { name: "کتابخوانی معنوی", address: "@spiritual_mind1", channel_link: "https://ble.ir/spiritual_mind1", link_finder_url: "https://ble.ir/spiritual_mind1/8651059482215140053/1731314884370", addressHint: "آیدی کانال با @ — مثل @spiritual_mind1" },
+  rubika: { name: "کتابخوانی معنوی", address: "", channel_link: "https://rubika.ir/spiritual_mind", link_finder_url: "", addressHint: "شناسه GUID کانال — مثل c0CFVFy062f66706611214aa09318122" },
+  eitaa: { name: "کتابخوانی معنوی", address: "11316188", channel_link: "https://eitaa.com/spiritual_mind1", link_finder_url: "", addressHint: "شناسه عددی کانال — مثل 11316188" },
+};
+const CHANNEL_LABELS = { telegram: "تلگرام", bale: "بله", rubika: "روبیکا", eitaa: "ایتا" };
+const CHANNEL_TOKEN_LABELS = { telegram: "توکن ربات تلگرام", bale: "توکن ربات بله", rubika: "توکن ربات روبیکا", eitaa: "توکن ایتایار (API)" };
+let savedChannels = {};
+let savedHeaders = {};
+let savedSignatures = {};
+function esc(s) { return String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;"); }
+function renderChannelForms() {
+  const el = document.getElementById("channels");
+  el.innerHTML = PLATFORMS.map(([p]) => {
+    const d = CHANNEL_DEFAULTS[p], s = savedChannels[p] || {};
+    const name = s.name ?? d.name, address = s.address ?? d.address, link = s.channel_link ?? d.channel_link, finder = s.link_finder_url ?? d.link_finder_url;
+    return `<div class="chform"><h3>${CHANNEL_LABELS[p]} ${s.token_hint ? `<span class="badge sent">توکن ثبت شده (…${esc(s.token_hint)})</span>` : `<span class="badge">توکن ثبت نشده</span>`}</h3>
+    <label>نام کانال</label><input id="ch-${p}-name" value="${esc(name)}">
+    <label>آدرس کانال</label><input id="ch-${p}-address" value="${esc(address)}" placeholder="${esc(d.addressHint)}" dir="ltr" style="text-align:left">
+    <label>${CHANNEL_TOKEN_LABELS[p]}</label><input id="ch-${p}-token" type="password" placeholder="${s.token_hint ? "خالی = حفظ توکن قبلی" : "توکن را وارد کنید"}" dir="ltr" style="text-align:left">
+    <label>لینک کانال (پایان هر پست)</label><input id="ch-${p}-link" value="${esc(link)}" dir="ltr" style="text-align:left">
+    <label>لینک‌یاب (اختیاری)</label><input id="ch-${p}-finder" value="${esc(finder)}" dir="ltr" style="text-align:left">
+    <label>سربرگ مخصوص این کانال (اختیاری — بالای هر پست)</label><input id="ch-${p}-header" value="${esc((savedHeaders[p]||""))}">
+    <label>امضا مخصوص این کانال (اختیاری — پایین هر پست، قبل از لینک کانال)</label><input id="ch-${p}-signature" value="${esc((savedSignatures[p]||""))}">
+    <div class="row" style="margin-top:10px"><button onclick="saveChannel('${p}')">💾 ذخیره ${CHANNEL_LABELS[p]}</button><button class="ghost" onclick="testChannel('${p}')">🔌 تست اتصال</button>${p === "rubika" ? `<button class="ghost" onclick="discoverRubika()">🔍 پیدا کردن شناسه کانال</button>` : ""}</div>
+    ${p === "rubika" ? `<div id="ch-rubika-candidates" style="margin-top:8px"></div>` : ""}
+    <p class="muted" id="ch-${p}-msg"></p></div>`;
+  }).join("");
+}
+async function loadChannels() {
+  let r = { channels: [] };
+  try { r = await api("/api/channels"); } catch (e) { /* not logged in yet — forms still render with defaults */ }
+  savedChannels = {};
+  (r.channels || []).forEach(c => { savedChannels[c.platform] = c; });
+  renderChannelForms();
+}
+// Saves a channel form; returns {ok, error}. On success the forms are
+// re-rendered (loadChannels), so callers must re-query #ch-…-msg afterwards.
+async function doSaveChannel(platform) {
+  const address = document.getElementById(`ch-${platform}-address`).value.trim();
+  const token = document.getElementById(`ch-${platform}-token`).value.trim();
+  if (!address) return { ok: false, error: "آدرس کانال را وارد کنید." };
+  if (!token && !savedChannels[platform]?.token_hint) return { ok: false, error: "توکن را وارد کنید — هنوز توکنی برای این کانال ثبت نشده است." };
+  let r;
+  try {
+    r = await api("/api/channels", { method: "POST", body: JSON.stringify({
+      platform, name: document.getElementById(`ch-${platform}-name`).value.trim(),
+      address, token: token || undefined,
+      channel_link: document.getElementById(`ch-${platform}-link`).value.trim(),
+      link_finder_url: document.getElementById(`ch-${platform}-finder`).value.trim(),
+    }) });
+  } catch (e) { return { ok: false, error: "خطا در اتصال به سرور — دوباره تلاش کنید." }; }
+  if (!r.ok) return { ok: false, error: r.error || "ذخیره ناموفق بود" };
+  // Per-channel header/signature live in settings (header_<platform> /
+  // signature_<platform>) — save them alongside the channel.
+  try {
+    const hs = {};
+    hs["header_" + platform] = document.getElementById(`ch-${platform}-header`).value.trim();
+    hs["signature_" + platform] = document.getElementById(`ch-${platform}-signature`).value.trim();
+    await api("/api/settings", { method: "POST", body: JSON.stringify(hs) });
+    savedHeaders[platform] = hs["header_" + platform];
+    savedSignatures[platform] = hs["signature_" + platform];
+  } catch (e) { /* header/signature are optional — channel is already saved */ }
+  await loadChannels();
+  return { ok: true };
+}
+async function saveChannel(platform) {
+  const msg = document.getElementById(`ch-${platform}-msg`);
+  msg.textContent = "در حال ذخیره…";
+  const res = await doSaveChannel(platform);
+  // loadChannels() re-rendered the forms, so re-query the message element.
+  const m2 = document.getElementById(`ch-${platform}-msg`);
+  if (m2) m2.textContent = res.ok ? "ذخیره شد ✅" : ("❌ " + res.error);
+}
+async function testChannel(platform) {
+  const tokenField = document.getElementById(`ch-${platform}-token`);
+  const typedToken = tokenField ? tokenField.value.trim() : "";
+  // If a token is typed but not saved yet, save it first — testing an
+  // unsaved token used to fail with "توکن وارد نشده است".
+  if (typedToken) {
+    const msg0 = document.getElementById(`ch-${platform}-msg`);
+    if (msg0) msg0.textContent = "در حال ذخیره توکن و تست اتصال…";
+    const saved = await doSaveChannel(platform);
+    if (!saved.ok) {
+      const m = document.getElementById(`ch-${platform}-msg`);
+      if (m) m.textContent = "❌ " + saved.error;
+      return;
+    }
+  } else if (!savedChannels[platform]?.token_hint) {
+    const msg = document.getElementById(`ch-${platform}-msg`);
+    if (msg) msg.textContent = "اول توکن را وارد و «ذخیره» را بزنید، بعد «تست اتصال»";
+    return;
+  }
+  const msg = document.getElementById(`ch-${platform}-msg`);
+  if (msg) msg.textContent = "در حال تست اتصال…";
+  let r;
+  try {
+    // Send the typed token too: the backend tests it as-is without saving,
+    // so the test works even if the save above was skipped.
+    r = await api("/api/test-connection", { method: "POST", body: JSON.stringify({ platform, token: typedToken || undefined }) });
+  } catch (e) {
+    const m = document.getElementById(`ch-${platform}-msg`);
+    if (m) m.textContent = "خطا در اتصال به سرور — دوباره تلاش کنید.";
+    return;
+  }
+  const m2 = document.getElementById(`ch-${platform}-msg`);
+  if (m2) m2.textContent = r.ok ? `اتصال برقرار شد ✅${r.name ? " — @" + r.name : ""}` : ("❌ " + (r.error || "اتصال ناموفق بود"));
+}
+// Rubika channel-GUID auto-discovery (original panel parity): reads the
+// bot's getUpdates, keeps channel GUIDs (c…), saves the single match
+// automatically, or shows a pick list when the bot is in several channels.
+async function discoverRubika() {
+  const msg = document.getElementById("ch-rubika-msg");
+  const candEl = document.getElementById("ch-rubika-candidates");
+  if (candEl) candEl.innerHTML = "";
+  const tokenField = document.getElementById("ch-rubika-token");
+  const typedToken = tokenField ? tokenField.value.trim() : "";
+  // If a token is typed and the address field is filled, save the form
+  // first (same pattern as test-connection); with an empty address the
+  // save would fail ("آدرس کانال را وارد کنید"), so the typed token is
+  // sent to the endpoint as-is instead — that is exactly what this
+  // button is for.
+  const addressField = document.getElementById("ch-rubika-address");
+  if (typedToken && addressField && addressField.value.trim()) {
+    if (msg) msg.textContent = "در حال ذخیره توکن و پیدا کردن کانال…";
+    const saved = await doSaveChannel("rubika");
+    if (!saved.ok) {
+      const m = document.getElementById("ch-rubika-msg");
+      if (m) m.textContent = "❌ " + saved.error;
+      return;
+    }
+  } else if (!typedToken && !savedChannels["rubika"]?.token_hint) {
+    if (msg) msg.textContent = "اول توکن ربات روبیکا را وارد کنید، بعد این دکمه را بزنید.";
+    return;
+  }
+  const m0 = document.getElementById("ch-rubika-msg");
+  if (m0) m0.textContent = "در حال پیدا کردن کانال…";
+  let r;
+  try {
+    r = await api("/api/rubika-discover", { method: "POST", body: JSON.stringify({ token: typedToken || undefined }) });
+  } catch (e) {
+    const m = document.getElementById("ch-rubika-msg");
+    if (m) m.textContent = "خطا در اتصال به سرور — دوباره تلاش کنید.";
+    return;
+  }
+  // loadChannels() is NOT called here on success-with-candidates: it would
+  // re-render the forms and wipe the pick list. Only re-load when a GUID
+  // was actually saved (single match), then show the message again.
+  const m = document.getElementById("ch-rubika-msg");
+  if (!r.ok) { if (m) m.textContent = "❌ " + (r.message || "پیدا کردن کانال ناموفق بود"); return; }
+  if (r.chatId) {
+    await loadChannels();
+    const m2 = document.getElementById("ch-rubika-msg");
+    if (m2) m2.textContent = "✅ " + (r.message || "شناسهٔ کانال ذخیره شد.");
+    return;
+  }
+  if (m) m.textContent = r.message || "کانال را انتخاب کنید.";
+  if (candEl && Array.isArray(r.candidates) && r.candidates.length > 1) {
+    candEl.innerHTML = r.candidates.map(c =>
+      `<div class="row" style="margin-top:6px;align-items:center"><button onclick="pickRubikaCandidate('${esc(c.chatId)}')">انتخاب</button><span dir="ltr" style="text-align:left;word-break:break-all">${esc(c.chatId)}</span><span>${esc(c.title || "")}</span></div>`
+    ).join("");
+  }
+}
+async function pickRubikaCandidate(chatId) {
+  const candEl = document.getElementById("ch-rubika-candidates");
+  if (candEl) candEl.innerHTML = "";
+  const m = document.getElementById("ch-rubika-msg");
+  if (m) m.textContent = "در حال ذخیره شناسهٔ کانال…";
+  let r;
+  try {
+    r = await api("/api/rubika-discover", { method: "POST", body: JSON.stringify({ chatId }) });
+  } catch (e) {
+    const m2 = document.getElementById("ch-rubika-msg");
+    if (m2) m2.textContent = "خطا در اتصال به سرور — دوباره تلاش کنید.";
+    return;
+  }
+  if (!r.ok) {
+    const m2 = document.getElementById("ch-rubika-msg");
+    if (m2) m2.textContent = "❌ " + (r.message || r.error || "ذخیره ناموفق بود");
+    return;
+  }
+  await loadChannels();
+  const m2 = document.getElementById("ch-rubika-msg");
+  if (m2) m2.textContent = "✅ شناسهٔ کانال ذخیره شد — حالا «تست اتصال» را بزنید.";
+}
+async function saveSettings() {
+  const msg = document.getElementById("settingsMsg");
+  msg.textContent = "در حال ذخیره…";
+  let r;
+  try {
+    r = await api("/api/settings", { method: "POST", body: JSON.stringify({
+      smart_enabled: document.getElementById("smartEnabled").checked ? "1" : "0",
+      compress_target_mb: document.getElementById("compressTarget").value,
+    }) });
+  } catch (e) { msg.textContent = "خطا در اتصال به سرور — دوباره تلاش کنید."; return; }
+  msg.textContent = r.ok ? "تنظیمات ذخیره شد ✅" : ("❌ " + (r.error || "ذخیره ناموفق بود"));
+  if (r.ok) { smartOn = document.getElementById("smartEnabled").checked; renderSmartToggle(); loadSmart(); }
+}
+// Master on/off switch for smart publishing — one click, owner only.
+// Default is ON (smart_enabled is only "0" when explicitly turned off).
+let smartOn = false; // default OFF: never poll a bot another panel owns
+function renderSmartToggle() {
+  const btn = document.getElementById("smartToggle");
+  if (!btn) return;
+  btn.textContent = smartOn ? "✅ انتشار هوشمند: روشن — برای خاموش کردن بزنید" : "⏸️ انتشار هوشمند: خاموش — برای روشن کردن بزنید";
+  btn.className = "bigbtn " + (smartOn ? "toggle-on" : "toggle-off");
+  const cb = document.getElementById("smartEnabled");
+  if (cb) cb.checked = smartOn;
+}
+async function toggleSmart() {
+  if (meRole === "admin") return;
+  const btn = document.getElementById("smartToggle");
+  const target = smartOn ? "0" : "1";
+  if (btn) btn.disabled = true;
+  let r;
+  try { r = await api("/api/settings", { method: "POST", body: JSON.stringify({ smart_enabled: target }) }); }
+  catch (e) {
+    document.getElementById("smartStatus").textContent = "خطا در اتصال به سرور — دوباره تلاش کنید.";
+    if (btn) btn.disabled = false;
+    return;
+  }
+  if (btn) btn.disabled = false;
+  if (!r.ok) { document.getElementById("smartStatus").textContent = "❌ " + (r.error || "تغییر وضعیت ناموفق بود"); return; }
+  smartOn = target === "1";
+  renderSmartToggle();
+  loadSmart();
+}
+async function loadGeneralSettings() {
+  try {
+    const r = await api("/api/settings");
+    if (r.ok && r.settings) {
+      if (typeof r.settings.smart_enabled !== "undefined") { smartOn = r.settings.smart_enabled === "1"; renderSmartToggle(); }
+      if (r.settings.compress_target_mb) { const ct = document.getElementById("compressTarget"); ct.value = r.settings.compress_target_mb; if (!ct.value) ct.value = "19"; /* old stored 32/48 no longer offered — Eitaa cap is 20 MB */ }
+      for (const [p] of PLATFORMS) {
+        if (typeof r.settings["header_" + p] !== "undefined") savedHeaders[p] = r.settings["header_" + p];
+        if (typeof r.settings["signature_" + p] !== "undefined") savedSignatures[p] = r.settings["signature_" + p];
+      }
+      renderChannelForms();
+    }
+  } catch (e) { /* not logged in / not owner — keep defaults */ }
+}
+async function loadSmart() {
+  let r = {};
+  try { r = await api("/api/smart-status"); } catch (e) { r = {}; }
+  const el = document.getElementById("smartStatus");
+  const topCard = document.getElementById("topSmartCard");
+  if (!r.ok) {
+    el.textContent = r.error || "وارد شوید";
+    if (topCard) topCard.style.display = "none";
+    return;
+  }
+  if (topCard) topCard.style.display = (meRole === "admin") ? "none" : "";
+  if (typeof r.smartEnabled === "boolean") smartOn = r.smartEnabled;
+  renderSmartToggle();
+  el.textContent = "آخرین بررسی: " + (r.lastNote || "—") + (smartOn ? "" : " — انتشار هوشمند خاموش است؛ پست‌های تلگرام فوروارد نمی‌شوند.");
+}
+async function retryPost(postId, platform) {
+  const msg = document.getElementById(`retry-${postId}`);
+  if (msg) msg.textContent = "در حال تلاش مجدد…";
+  let r;
+  try { r = await api("/api/retry", { method: "POST", body: JSON.stringify({ post_id: postId, platform }) }); }
+  catch (e) { if (msg) msg.textContent = "خطا در اتصال به سرور — دوباره تلاش کنید."; return; }
+  if (msg) msg.textContent = r.ok ? "تلاش مجدد انجام شد ✅ — وضعیت بالا به‌روز شد." : ("❌ " + (r.error || "تلاش مجدد ناموفق بود"));
+  await loadPosts();
+}
+// --- Browser-side conversion (Workers has no ffmpeg) ---
+// Per-platform caps, verified 2026-12-10: Telegram/Bale/Rubika 50 MB,
+// Eitaa 20 MB. When a selected file is over the compression target
+// (default 19 MB) it is converted IN THE BROWSER before upload: the
+// original (or the Telegram variant for files over 50 MB) goes to
+// Telegram, Bale and Rubika, and the converted copy (file_ir) goes to
+// Eitaa only. Small files (<= target) pass through untouched — no
+// conversion delay. If conversion fails, the original is sent as before
+// (Telegram only — or Telegram/Bale/Rubika when it fits 50 MB — for
+// oversize files) and a clear Persian message explains why — never a
+// silently broken file. Albums: up to 10 files, each converted on its own.
+let selectedFiles = [];
+let convertedFiles = []; // same index as selectedFiles, or null per file
+let telegramFiles = []; // Telegram variant (<=49 MB, same resolution) per file, or null
+let converting = false;
+// The small variant is Eitaa-only now (cap 20 MB), so its target never
+// exceeds 19 MB even if an old stored setting says 32 or 48.
+function targetMb() { const el = document.getElementById("compressTarget"); const v = Number(el ? el.value : 19) || 19; return Math.min(v, 19); }
+// Two-conversion (2026-12-10): files over the 50 MB Bot API / panel cap
+// cannot go to Telegram as-is at all, so a second, light conversion is
+// made for Telegram (same resolution, bitrate budget for <=49 MB) while
+// Eitaa gets the small variant (targetMb, default 19 MB). Bale and Rubika
+// take the Telegram variant too — their cap is also 50 MB. The bitrate
+// math aims at 48 MB so the result stays under the 49 cap.
+const TG_TARGET_MB = 49;
+const TG_AIM_MB = 48;
+function mb(n) { return (n / 1048576).toFixed(1); }
+function setFileInfo(t) { document.getElementById("fileInfo").textContent = t; }
+function loadScript(src) {
+  return new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => rej(new Error("دانلود ابزار تبدیل از " + (src.split("/")[2] || "سرور پنل") + " نشد")); document.head.appendChild(s); });
+}
+// ffmpeg.wasm 0.11 single-thread core — works without cross-origin
+// isolation (no SharedArrayBuffer needed). Loaded on demand only when a
+// big video/audio file is actually selected.
+// ROOT CAUSE (2026-12-10, the 58.5 MB video): the panel loaded
+// @ffmpeg/ffmpeg@0.12.10, but the code below calls the 0.11 API
+// (window.FFmpeg.createFFmpeg / fetchFile / ff.FS / ff.run). The 0.12
+// bundle defines window.FFmpegWASM with a class API instead, so
+// window.FFmpeg stayed undefined and every conversion died with
+// «Cannot read properties of undefined (reading 'createFFmpeg')» —
+// even when a mirror loaded fine. The CDN errors before that were real
+// too (jsdelivr + unpkg unreachable from the user's phone, with and
+// without VPN), but fixing the mirrors only exposed this version bug.
+// FIX: pin everything to 0.11.0 AND vendor the loader + core with the
+// panel itself (public/vendor/), so conversion needs NO CDN at all:
+//   vendor/ffmpeg.min.js (22 KB, 0.11.0 UMD, global window.FFmpeg),
+//   vendor/ffmpeg-core.js + vendor/ffmpeg-core.wasm (24.4 MB).
+// CORE MUST BE THE SINGLE-THREAD BUILD (@ffmpeg/core-st, NOT
+// @ffmpeg/core): the plain 0.11.0 core is compiled WITH pthreads and
+// throws «SharedArrayBuffer is not defined» on the panel, because
+// workers.dev serves no COOP/COEP headers so Chrome has no
+// SharedArrayBuffer. The -st core has ZERO SharedArrayBuffer/pthread
+// references (verified by grep) and needs no cross-origin isolation.
+// The -st package has no ffmpeg-core.worker.js (404) — harmless, the
+// single-thread build never spawns a worker; the loader still fetches
+// that URL and gets a blob it never uses.
+// CDN mirrors remain as fallback if the local files ever fail, each URL
+// verified live with curl on 2026-12-10 (jsdelivr core needed a GET —
+// HEAD returned 000 once; ga.jspm.io serves core.js but 404s the .wasm,
+// so it is NOT a core mirror; cdnjs core has no .wasm either).
+// After each loader script we VERIFY window.FFmpeg.createFFmpeg really
+// exists — a script that "loads" (onload) without defining the global
+// (e.g. a filtered block page served with HTTP 200) must not pass.
+// If every mirror fails, AUDIO files fall back to convertAudioFallback
+// (Web Audio + vendored lamejs, no CDN at all) instead of failing.
+// The local vendor URLs carry a ?v= tag: the same paths changed
+// content between deploys (loader 0.12 -> 0.11, core MT -> ST) and a
+// cached copy made the user retry the old broken build. Bump the tag
+// whenever a vendored file's content changes. index.html itself is
+// served no-cache by the worker (src/index.ts).
+const FFMPEG_JS_URLS = [
+  "vendor/ffmpeg.min.js?v=011",
+  "https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.11.0/dist/ffmpeg.min.js",
+  "https://fastly.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.11.0/dist/ffmpeg.min.js",
+  "https://cdnjs.cloudflare.com/ajax/libs/ffmpeg/0.11.0/ffmpeg.min.js",
+  "https://unpkg.com/@ffmpeg/ffmpeg@0.11.0/dist/ffmpeg.min.js",
+];
+const FFMPEG_CORE_URLS = [
+  "vendor/ffmpeg-core.js?v=011st",
+  "https://cdn.jsdelivr.net/npm/@ffmpeg/core-st@0.11.0/dist/ffmpeg-core.js",
+  "https://fastly.jsdelivr.net/npm/@ffmpeg/core-st@0.11.0/dist/ffmpeg-core.js",
+  "https://unpkg.com/@ffmpeg/core-st@0.11.0/dist/ffmpeg-core.js",
+];
+let ffmpegPromise = null;
+async function loadFfmpeg() {
+  if (ffmpegPromise) return ffmpegPromise;
+  ffmpegPromise = (async () => {
+    let lastErr = null;
+    // 1) Load the ffmpeg.js loader from any mirror.
+    if (!window.FFmpeg) {
+      let jsOk = false;
+      for (const js of FFMPEG_JS_URLS) {
+        try {
+          await loadScript(js);
+          // onload is not proof: a filtered/block page served with HTTP
+          // 200 also fires onload without defining the global (this is
+          // how the 0.12 bundle produced the createFFmpeg error).
+          if (window.FFmpeg && typeof window.FFmpeg.createFFmpeg === "function") { jsOk = true; break; }
+          lastErr = new Error("ابزار تبدیل از " + (js.split("/")[2] || "سرور پنل") + " ناقص رسید (FFmpeg تعریف نشد)");
+        }
+        catch (e) { lastErr = e; }
+      }
+      if (!jsOk) throw lastErr || new Error("بارگذاری ابزار تبدیل (ffmpeg.js) از هیچ آینه‌ای نشد");
+    }
+    // 2) Load the ~30 MB wasm core from any mirror (the core .js fetches
+    // ffmpeg-core.wasm from the same directory, so each entry must serve
+    // both files — verified above).
+    for (const core of FFMPEG_CORE_URLS) {
+      try {
+        const ff = window.FFmpeg.createFFmpeg({ log: false, corePath: core });
+        await ff.load();
+        return ff;
+      } catch (e) { lastErr = e; }
+    }
+    throw lastErr || new Error("بارگذاری هستهٔ تبدیل (ffmpeg-core) از هیچ آینه‌ای نشد");
+  })();
+  ffmpegPromise.catch(() => { ffmpegPromise = null; });
+  return ffmpegPromise;
+}
+async function convertWithFfmpeg(file, kind, mode) {
+  const ff = await loadFfmpeg();
+  try { ff.setProgress(({ ratio }) => { if (isFinite(ratio)) setFileInfo(`🔄 در حال تبدیل ${file.name}… ${Math.round(ratio * 100)}٪`); }); } catch (e) {}
+  const ext = (file.name.split(".").pop() || "").toLowerCase();
+  const inName = "in." + (ext || (kind === "video" ? "mp4" : "mp3"));
+  const outName = kind === "video" ? "out.mp4" : "out.mp3";
+  ff.FS("writeFile", inName, await window.FFmpeg.fetchFile(file));
+  // Encode attempts. "ir" (default) = the existing single attempt.
+  // "tg" = Telegram variant: same resolution, bitrate budget for <=49 MB.
+  // A second, lighter attempt runs only if the first still exceeds 49 MB.
+  let attempts;
+  if (mode === "tg" && kind === "video") {
+    const dur = await videoDurationSec(file);
+    if (dur > 0) {
+      // Minimum usable quality (150k video + 96k audio) over this
+      // duration already exceeds 49 MB — fail fast instead of burning
+      // minutes of phone CPU on an encode that cannot fit.
+      if ((150000 + 96000) * dur / 8 > TG_TARGET_MB * 1048576) {
+        try { ff.FS("unlink", inName); } catch (e) {}
+        throw new Error(`«${file.name}» برای نسخهٔ تلگرام (۴۹ مگ) خیلی طولانی است — باید کوتاه‌تر شود یا به دو بخش تقسیم شود`);
+      }
+      const v1 = Math.max(150, Math.floor((TG_AIM_MB * 1048576 * 8 / dur - 96000) / 1000));
+      const v2 = Math.max(120, Math.floor(v1 * 0.8));
+      const mk = (v) => ["-i", inName, "-c:v", "libx264", "-preset", "veryfast", "-b:v", v + "k", "-maxrate", Math.round(v * 1.5) + "k", "-bufsize", (v * 2) + "k", "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", outName];
+      attempts = [mk(v1), mk(v2)];
+    } else {
+      attempts = [
+        ["-i", inName, "-c:v", "libx264", "-preset", "veryfast", "-crf", "24", "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", outName],
+        ["-i", inName, "-vf", "scale=1280:-2", "-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", outName],
+      ];
+    }
+  } else if (mode === "tg") { // audio
+    const dur = await audioDurationSec(file);
+    const ab = tgAudioBitrateFor(dur);
+    const ab2 = Math.max(32, Math.floor(ab * 0.8));
+    const mk = (b) => ["-i", inName, "-map", "0:a", "-map_metadata", "0", "-c:a", "libmp3lame", "-b:a", b + "k", "-id3v2_version", "3", "-write_id3v2", "1", outName];
+    attempts = [mk(ab), mk(ab2)];
+  } else {
+    attempts = [kind === "video"
+      ? ["-i", inName, "-vf", "scale=854:-2", "-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", outName]
+      : ["-i", inName, "-map", "0:a", "-map_metadata", "0", "-c:a", "libmp3lame", "-b:a", "128k", "-id3v2_version", "3", "-write_id3v2", "1", outName]];
+  }
+  let data = null;
+  let lastRunErr = null;
+  for (let a = 0; a < attempts.length; a++) {
+    try { await ff.run(...attempts[a]); }
+    catch (e) {
+      // Attached cover streams can break MP3 output — retry audio-only
+      // (same encode, without the metadata map).
+      if (kind === "audio") {
+        const coverArgs = [];
+        for (let i = 0; i < attempts[a].length; i++) { if (attempts[a][i] === "-map_metadata") { i++; continue; } coverArgs.push(attempts[a][i]); }
+        try { await ff.run(...coverArgs); }
+        catch (e2) { lastRunErr = e2; continue; }
+      } else { lastRunErr = e; break; }
+    }
+    data = ff.FS("readFile", outName);
+    if (mode !== "tg" || data.length <= TG_TARGET_MB * 1048576) break;
+    // Telegram variant still over 49 MB — drop it and try the lighter attempt.
+    data = null;
+    try { ff.FS("unlink", outName); } catch (e) {}
+  }
+  try { ff.FS("unlink", inName); ff.FS("unlink", outName); } catch (e) {}
+  if (!data) {
+    if (lastRunErr) throw lastRunErr;
+    throw new Error(`تبدیل «${file.name}» به نسخهٔ تلگرام (۴۹ مگ) نشد — خروجی هنوز بالای ۴۹ مگ است`);
+  }
+  const mime = kind === "video" ? "video/mp4" : "audio/mpeg";
+  const name = kind === "video" ? file.name.replace(/\.[^.]+$/, ".mp4") : file.name.replace(/\.[^.]+$/i, ".mp3");
+  return new File([data], name, { type: mime });
+}
+// --- Audio-only fallback: NO ffmpeg.wasm, NO CDN (2026-12-09) ---
+// ffmpeg.wasm failed to download from every CDN on the user's phone
+// (jsdelivr + unpkg, with and without VPN), so large MP3s could not be
+// converted at all. This fallback decodes with the browser's native
+// Web Audio API and re-encodes to MP3 with lamejs, vendored locally at
+// vendor/lame.min.js (lamejs 1.2.1, LGPL-3.0) — nothing is downloaded
+// from a CDN, so it works even when all mirrors are blocked.
+// MP3s are decoded in ~4 MB chunks aligned to MP3 frame boundaries, so
+// a 55 MB file never holds ~600 MB of decoded PCM in memory at once
+// (whole-file decodeAudioData would OOM a phone). Other audio formats
+// (m4a/wav/ogg) are decoded whole — if that fails, the real error is
+// reported. Bitrate is 128k, lowered only when needed so the output
+// fits the compression target (a 60-minute session at 128k would still
+// be ~55 MB, over the 50 MB server cap). Title/artist are copied from
+// the source file's ID3v2 tag when present, else the file name is used.
+let lamePromise = null;
+async function loadLamejs() {
+  if (lamePromise) return lamePromise;
+  lamePromise = (async () => {
+    if (!window.lamejs) await loadScript("vendor/lame.min.js");
+    if (!window.lamejs || !window.lamejs.Mp3Encoder) throw new Error("ابزار کدگذاری صوتی (lamejs) بارگذاری نشد");
+    return window.lamejs;
+  })();
+  lamePromise.catch(() => { lamePromise = null; });
+  return lamePromise;
+}
+let sharedAudioCtx = null;
+function getAudioContext() {
+  if (!sharedAudioCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) throw new Error("مرورگر از Web Audio پشتیبانی نمی‌کند");
+    sharedAudioCtx = new AC();
+  }
+  if (sharedAudioCtx.state === "suspended") sharedAudioCtx.resume().catch(() => {});
+  return sharedAudioCtx;
+}
+async function audioDurationSec(file) {
+  return new Promise((res) => {
+    const url = URL.createObjectURL(file);
+    const a = new Audio();
+    a.preload = "metadata";
+    const done = (v) => { URL.revokeObjectURL(url); res(v); };
+    a.onloadedmetadata = () => done(isFinite(a.duration) && a.duration > 0 ? a.duration : 0);
+    a.onerror = () => done(0);
+    a.src = url;
+    setTimeout(() => done(0), 8000); // never hang the conversion
+  });
+}
+async function videoDurationSec(file) {
+  return new Promise((res) => {
+    const url = URL.createObjectURL(file);
+    const v = document.createElement("video");
+    v.preload = "metadata";
+    const done = (val) => { URL.revokeObjectURL(url); res(val); };
+    v.onloadedmetadata = () => done(isFinite(v.duration) && v.duration > 0 ? v.duration : 0);
+    v.onerror = () => done(0);
+    v.src = url;
+    setTimeout(() => done(0), 8000); // never hang the conversion
+  });
+}
+// Bitrate (kbps) so the output fits the target size; 128k ceiling,
+// 32k floor. 0 duration (unknown) -> 128k.
+function audioBitrateFor(durationSec, targetMB, capKbps) {
+  const t = targetMB || targetMb();
+  const cap = capKbps || 128;
+  if (!durationSec || durationSec <= 0) return cap;
+  const targetBytes = t * 1048576;
+  return Math.max(32, Math.min(cap, Math.floor(targetBytes * 8 / durationSec / 1000)));
+}
+// Telegram-variant audio bitrate: aim at 48 MB (so the result stays
+// under the 49 MB cap), up to 320 kbps for speech/music.
+function tgAudioBitrateFor(durationSec) {
+  return audioBitrateFor(durationSec, TG_AIM_MB, 320);
+}
+function floatTo16(floatArr) {
+  const out = new Int16Array(floatArr.length);
+  for (let i = 0; i < floatArr.length; i++) {
+    const s = Math.max(-1, Math.min(1, floatArr[i]));
+    out[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+  }
+  return out;
+}
+function encodeAudioBuffer(encoder, audioBuf, parts) {
+  const ch = audioBuf.numberOfChannels;
+  const left = audioBuf.getChannelData(0);
+  const right = ch > 1 ? audioBuf.getChannelData(1) : null;
+  const FRAME = 1152;
+  for (let off = 0; off < audioBuf.length; off += FRAME) {
+    const n = Math.min(FRAME, audioBuf.length - off);
+    const l = floatTo16(left.subarray(off, off + n));
+    let out;
+    if (right) out = encoder.encodeBuffer(l, floatTo16(right.subarray(off, off + n)));
+    else out = encoder.encodeBuffer(l);
+    if (out && out.length) parts.push(new Uint8Array(out));
+  }
+}
+// Find the next MP3 frame header at or after `from` (11 sync bits +
+// sane layer/bitrate/sample-rate fields). Returns -1 if none found.
+function findMp3FrameSync(u8, from) {
+  for (let i = from; i + 1 < u8.length; i++) {
+    if (u8[i] !== 0xFF || (u8[i + 1] & 0xE0) !== 0xE0) continue;
+    if (((u8[i + 1] >> 1) & 0x03) === 0) continue; // reserved layer
+    if (i + 2 >= u8.length) return i;
+    const br = (u8[i + 2] >> 4) & 0x0F, sr = (u8[i + 2] >> 2) & 0x03;
+    if (br === 0 || br === 15 || sr === 3) continue;
+    return i;
+  }
+  return -1;
+}
+function utf16BytesToStr(bytes) {
+  // UTF-16 with BOM (0xFFFE / 0xFEFF), else UTF-8, else Latin-1.
+  if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) {
+    return new TextDecoder("utf-16le").decode(bytes.slice(2)).replace(/\0/g, "");
+  }
+  if (bytes.length >= 2 && bytes[0] === 0xFE && bytes[1] === 0xFF) {
+    return new TextDecoder("utf-16be").decode(bytes.slice(2)).replace(/\0/g, "");
+  }
+  try { return new TextDecoder("utf-8").decode(bytes).replace(/\0/g, ""); } catch (e) { return ""; }
+}
+function readId3TextFrame(data, off, size, enc) {
+  if (size < 1) return "";
+  const body = data.slice(off + 1, off + size);
+  if (enc === 0) return new TextDecoder("iso-8859-1").decode(body).replace(/\0/g, "");
+  if (enc === 1) return utf16BytesToStr(body);
+  if (enc === 2) return new TextDecoder("utf-16be").decode(body).replace(/\0/g, "");
+  return new TextDecoder("utf-8").decode(body).replace(/\0/g, "");
+}
+// Read TIT2 (title) / TPE1 (artist) from an ID3v2 tag at the file start.
+// Returns {} when there is no tag or it cannot be parsed.
+async function readId3Tags(file) {
+  const head = new Uint8Array(await file.slice(0, 131072).arrayBuffer());
+  if (head.length < 10 || head[0] !== 0x49 || head[1] !== 0x44 || head[2] !== 0x33) return {};
+  const ver = head[3];
+  const tagSize = ((head[6] & 0x7F) << 21) | ((head[7] & 0x7F) << 14) | ((head[8] & 0x7F) << 7) | (head[9] & 0x7F);
+  const out = {};
+  let p = 10;
+  const end = Math.min(head.length, 10 + tagSize);
+  while (p + 10 <= end) {
+    const id = String.fromCharCode(head[p], head[p + 1], head[p + 2], head[p + 3]);
+    if (id === "\0\0\0\0") break;
+    let size;
+    if (ver >= 4) size = ((head[p + 4] & 0x7F) << 21) | ((head[p + 5] & 0x7F) << 14) | ((head[p + 6] & 0x7F) << 7) | (head[p + 7] & 0x7F);
+    else size = (head[p + 4] << 24) | (head[p + 5] << 16) | (head[p + 6] << 8) | head[p + 7];
+    if (size <= 0 || p + 10 + size > head.length) break;
+    if (id === "TIT2" || id === "TPE1") {
+      const txt = readId3TextFrame(head, p + 10, size, head[p + 10]).trim();
+      if (txt) out[id === "TIT2" ? "title" : "artist"] = txt;
+    }
+    p += 10 + size;
+  }
+  return out;
+}
+function id3v23TextFrame(id, text) {
+  const bytes = [0xFF, 0xFE]; // UTF-16LE with BOM
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    bytes.push(c & 0xFF, (c >> 8) & 0xFF);
+  }
+  bytes.push(0, 0);
+  const size = 1 + bytes.length;
+  const head = [id.charCodeAt(0), id.charCodeAt(1), id.charCodeAt(2), id.charCodeAt(3),
+    (size >> 24) & 0xFF, (size >> 16) & 0xFF, (size >> 8) & 0xFF, size & 0xFF, 0, 0];
+  return new Uint8Array([...head, 0x01, ...bytes]);
+}
+function buildId3v23Tag({ title, artist }) {
+  const frames = [];
+  if (title) frames.push(id3v23TextFrame("TIT2", title));
+  if (artist) frames.push(id3v23TextFrame("TPE1", artist));
+  if (!frames.length) return new Uint8Array(0);
+  let total = 0;
+  for (const f of frames) total += f.length;
+  const head = new Uint8Array([0x49, 0x44, 0x33, 3, 0, 0,
+    (total >> 21) & 0x7F, (total >> 14) & 0x7F, (total >> 7) & 0x7F, total & 0x7F]);
+  const out = new Uint8Array(10 + total);
+  out.set(head, 0);
+  let p = 10;
+  for (const f of frames) { out.set(f, p); p += f.length; }
+  return out;
+}
+async function convertAudioFallback(file, aimMB, capKbps) {
+  const lame = await loadLamejs(); // throws with the step that failed
+  const duration = await audioDurationSec(file);
+  const kbps = audioBitrateFor(duration, aimMB, capKbps);
+  const tags = await readId3Tags(file).catch(() => ({}));
+  const title = tags.title || file.name.replace(/\.[^.]+$/, "");
+  const artist = tags.artist || "";
+  const ctx = getAudioContext();
+  const buf = await file.arrayBuffer();
+  const u8 = new Uint8Array(buf);
+  const isMp3 = /\.mp3$/i.test(file.name) || file.type === "audio/mpeg";
+  const parts = [];
+  let encoder = null;
+  if (isMp3) {
+    const CHUNK = 4 * 1024 * 1024;
+    const totalChunks = Math.ceil(u8.length / CHUNK);
+    let start = 0, chunkIdx = 0;
+    while (start < u8.length) {
+      let end = Math.min(u8.length, start + CHUNK);
+      if (end < u8.length) {
+        const aligned = findMp3FrameSync(u8, end);
+        if (aligned > start) end = aligned;
+      }
+      chunkIdx++;
+      setFileInfo(`🔄 تبدیل صوتی (بدون ffmpeg) ${file.name}… رمزگشایی بخش ${chunkIdx} از ${totalChunks} — ${kbps}kbps`);
+      let audioBuf;
+      try {
+        const slice = u8.slice(start, end);
+        audioBuf = await ctx.decodeAudioData(slice.buffer.slice(slice.byteOffset, slice.byteOffset + slice.byteLength));
+      } catch (e) { throw new Error(`رمزگشایی صوت (بخش ${chunkIdx} از ${totalChunks}) ناموفق بود: ${e && e.message ? e.message : e}`); }
+      if (audioBuf.sampleRate > 48000) throw new Error(`نرخ نمونه‌برداری صوت (${audioBuf.sampleRate}Hz) پشتیبانی نمی‌شود`);
+      if (!encoder) encoder = new lame.Mp3Encoder(audioBuf.numberOfChannels, audioBuf.sampleRate, kbps);
+      encodeAudioBuffer(encoder, audioBuf, parts);
+      start = end;
+    }
+  } else {
+    setFileInfo(`🔄 تبدیل صوتی (بدون ffmpeg) ${file.name}… رمزگشایی — ${kbps}kbps`);
+    let audioBuf;
+    try { audioBuf = await ctx.decodeAudioData(buf); }
+    catch (e) { throw new Error(`رمزگشایی صوت ناموفق بود: ${e && e.message ? e.message : e}`); }
+    if (audioBuf.sampleRate > 48000) throw new Error(`نرخ نمونه‌برداری صوت (${audioBuf.sampleRate}Hz) پشتیبانی نمی‌شود`);
+    encoder = new lame.Mp3Encoder(audioBuf.numberOfChannels, audioBuf.sampleRate, kbps);
+    encodeAudioBuffer(encoder, audioBuf, parts);
+  }
+  if (!encoder) throw new Error("هیچ صوتی برای کدگذاری پیدا نشد");
+  const tail = encoder.flush();
+  if (tail && tail.length) parts.push(new Uint8Array(tail));
+  const id3 = buildId3v23Tag({ title, artist });
+  const name = file.name.replace(/\.[^.]+$/i, ".mp3");
+  return new File([id3, ...parts], name, { type: "audio/mpeg" });
+}
+// REMOVED (2026-12-08): the old MediaRecorder fallback produced WebM on
+// Android Chrome — and WebM is poison for the Iranian platforms: Rubika's
+// docs allow Video ONLY as MP4, and Bale's sendVideo 500s on it, while
+// Telegram/Eitaa accept anything. If ffmpeg.wasm cannot load, conversion
+// now FAILS LOUDLY with a clear message instead of producing a file that
+// can never reach Bale/Rubika.
+// Photos: native canvas resize, no CDN needed. Max 2560px, JPEG q0.85
+// (then q0.7 if still over target). EXIF orientation honoured where the
+// browser supports it.
+async function convertPhoto(file) {
+  let bmp;
+  try { bmp = await createImageBitmap(file, { imageOrientation: "from-image" }); }
+  catch (e) {
+    bmp = await new Promise((res, rej) => { const img = new Image(); img.onload = () => res(img); img.onerror = rej; img.src = URL.createObjectURL(file); });
+  }
+  const maxSide = 2560;
+  const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+  const w = Math.max(1, Math.round(bmp.width * scale)), h = Math.max(1, Math.round(bmp.height * scale));
+  const canvas = document.createElement("canvas"); canvas.width = w; canvas.height = h;
+  canvas.getContext("2d").drawImage(bmp, 0, 0, w, h);
+  const target = targetMb() * 1048576;
+  let last = null;
+  for (const q of [0.85, 0.7, 0.55]) {
+    const blob = await new Promise(res => canvas.toBlob(res, "image/jpeg", q));
+    if (!blob) break;
+    last = blob;
+    if (blob.size <= target) break;
+  }
+  const name = file.name.replace(/\.(png|webp|heic|heif|bmp|gif)$/i, ".jpg");
+  return new File([last], name, { type: "image/jpeg" });
+}
+function fileKindOf(f) {
+  return f.type.startsWith("image/") ? "photo" : f.type.startsWith("audio/") ? "audio" : f.type.startsWith("video/") ? "video" : "document";
+}
+async function convertOneFile(f, idx) {
+  const t = targetMb();
+  if (f.size <= t * 1048576) return null; // small: no conversion
+  const kind = fileKindOf(f);
+  if (kind === "document") return null;
+  let out = null;
+  if (kind === "photo") out = await convertPhoto(f);
+  else if (kind === "audio") {
+    // ffmpeg first (best metadata handling); if it fails — e.g. every
+    // CDN is blocked — fall back to Web Audio + vendored lamejs.
+    // If both fail, report BOTH real errors with the step that failed.
+    try { out = await convertWithFfmpeg(f, kind); }
+    catch (ffErr) {
+      const ffMsg = ffErr && ffErr.message ? ffErr.message : String(ffErr);
+      setFileInfo(`⚠️ تبدیل با ffmpeg نشد (${ffMsg}) — تلاش با روش جایگزین صوتی…`);
+      try { out = await convertAudioFallback(f); }
+      catch (fbErr) {
+        const fbMsg = fbErr && fbErr.message ? fbErr.message : String(fbErr);
+        throw new Error(`تبدیل صوتی «${f.name}» با هر دو روش نشد — ffmpeg: ${ffMsg}؛ روش جایگزین: ${fbMsg}`);
+      }
+    }
+  }
+  else out = await convertWithFfmpeg(f, kind); // no WebM fallback
+  if (out && out.size < f.size) return out;
+  if (out) throw new Error(`تبدیل «${f.name}» حجم را کم نکرد (${mb(out.size)} مگ)`);
+  throw new Error(`تبدیل «${f.name}» انجام نشد`);
+}
+// Telegram variant (two-conversion, 2026-12-10): only when the original
+// cannot go to Telegram as-is (over the 50 MB cap). Light conversion —
+// same resolution, bitrate budget for <=49 MB. Photos/documents never
+// need it (photos are small, documents are never converted).
+async function convertTelegramVariant(f) {
+  if (f.size <= 50 * 1048576) return null;
+  const kind = fileKindOf(f);
+  if (kind !== "video" && kind !== "audio") return null;
+  let out = null;
+  if (kind === "audio") {
+    try { out = await convertWithFfmpeg(f, kind, "tg"); }
+    catch (ffErr) {
+      const ffMsg = ffErr && ffErr.message ? ffErr.message : String(ffErr);
+      setFileInfo(`⚠️ تبدیل تلگرام با ffmpeg نشد (${ffMsg}) — تلاش با روش جایگزین صوتی…`);
+      try { out = await convertAudioFallback(f, TG_AIM_MB, 320); }
+      catch (fbErr) {
+        const fbMsg = fbErr && fbErr.message ? fbErr.message : String(fbErr);
+        throw new Error(`نسخه تلگرام «${f.name}» با هر دو روش نشد — ffmpeg: ${ffMsg}؛ روش جایگزین: ${fbMsg}`);
+      }
+    }
+  }
+  else out = await convertWithFfmpeg(f, kind, "tg"); // no WebM fallback
+  if (out && out.size <= TG_TARGET_MB * 1048576) return out;
+  if (out) throw new Error(`نسخه تلگرام «${f.name}» هنوز ${mb(out.size)} مگ است (سقف ۴۹ مگ)`);
+  throw new Error(`نسخه تلگرام «${f.name}» ساخته نشد`);
+}
+async function runConversion() {
+  const retryBtn = document.getElementById("retryConvertBtn");
+  if (retryBtn) retryBtn.style.display = "none";
+  convertedFiles = selectedFiles.map(() => null);
+  telegramFiles = selectedFiles.map(() => null);
+  if (!selectedFiles.length) { setFileInfo(""); return; }
+  const t = targetMb();
+  const lines = selectedFiles.map((f, i) => `📎 ${f.name} — ${mb(f.size)} مگ`);
+  const big = selectedFiles.filter((f) => f.size > t * 1048576 && fileKindOf(f) !== "document");
+  const huge = selectedFiles.filter((f) => f.size > 50 * 1048576 && (fileKindOf(f) === "video" || fileKindOf(f) === "audio"));
+  if (!big.length && !huge.length) { setFileInfo(lines.join(" | ") + " (همراه با انتشار فرستاده می‌شود، ذخیره نمی‌شود)"); return; }
+  converting = true;
+  const failed = [];
+  for (let i = 0; i < selectedFiles.length; i++) {
+    const f = selectedFiles[i];
+    const kind = fileKindOf(f);
+    if (kind === "document") continue;
+    if (f.size > t * 1048576) {
+      setFileInfo(`🔄 در حال تبدیل ${f.name} (${mb(f.size)} مگ) به نسخه کم‌حجم زیر ${t} مگ… (${i + 1} از ${selectedFiles.length})`);
+      try {
+        const out = await convertOneFile(f, i);
+        if (out) convertedFiles[i] = out;
+      } catch (err) {
+        failed.push(err && err.message ? err.message : "خطای نامشخص");
+      }
+    }
+    // Second conversion: Telegram variant for files over the 50 MB cap.
+    if (f.size > 50 * 1048576 && (kind === "video" || kind === "audio")) {
+      setFileInfo(`🔄 در حال ساخت نسخه تلگرام ${f.name} (${mb(f.size)} مگ) — تا ۴۹ مگ… (${i + 1} از ${selectedFiles.length})`);
+      try {
+        const tg = await convertTelegramVariant(f);
+        if (tg) telegramFiles[i] = tg;
+      } catch (err) {
+        failed.push(err && err.message ? err.message : "خطای نامشخص");
+      }
+    }
+  }
+  converting = false;
+  const summary = selectedFiles.map((f, i) => {
+    const parts = [`📎 ${f.name}: ${mb(f.size)} مگ`];
+    if (telegramFiles[i]) parts.push(`تلگرام ${mb(telegramFiles[i].size)} مگ`);
+    if (convertedFiles[i]) parts.push(`ایرانی ${mb(convertedFiles[i].size)} مگ`);
+    return parts.join(" ← ");
+  }).join(" | ");
+  if (failed.length) {
+    setFileInfo(summary + ` — ❌ تبدیل نشد: ${failed.join("؛ ")} — «تلاش دوباره تبدیل» را بزنید.`);
+    if (retryBtn) retryBtn.style.display = "";
+  } else {
+    const hasTg = telegramFiles.some(Boolean);
+    setFileInfo(summary + (hasTg ? " — نسخه تلگرام (تا ۴۹ مگ) به تلگرام، بله و روبیکا می‌رود، نسخه کم‌حجم فقط به ایتا." : " — نسخه اصلی به تلگرام، بله و روبیکا می‌رود، نسخه کم‌حجم فقط به ایتا."));
+  }
+}
+async function retryConvert() { if (selectedFiles.length && !converting) await runConversion(); }
+document.getElementById("file").addEventListener("change", async (e) => {
+  selectedFiles = Array.from(e.target.files || []).slice(0, 10);
+  convertedFiles = [];
+  telegramFiles = [];
+  await runConversion();
+});
+function platformTextsOf() {
+  const out = {};
+  for (const [p] of PLATFORMS) {
+    const v = document.getElementById("cap-" + p).value.trim();
+    if (v) out[p] = v;
+  }
+  return out;
+}
+function clearComposer() {
+  selectedFiles = []; convertedFiles = []; telegramFiles = [];
+  document.getElementById("file").value = "";
+  document.getElementById("text").value = "";
+  for (const [p] of PLATFORMS) document.getElementById("cap-" + p).value = "";
+  setFileInfo("");
+}
+// POST a publish form with upload-progress (XHR: fetch has no upload
+// progress, and a 30-50 MB original upload from a phone can take minutes
+// with no feedback — the user thought "nothing happened"). Same safe JSON
+// parsing / Persian errors as postPublishForm.
+function xhrPostPublishForm(fd, url, onProgress) {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open("POST", url);
+    x.timeout = 600000; // 10 min — big uploads from a phone are slow
+    if (x.upload && onProgress) x.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(Math.round(e.loaded / e.total * 100)); };
+    x.onload = () => {
+      let j = null;
+      try { j = JSON.parse(x.responseText); } catch (e) { return reject(new Error("سرور پاسخ نامعتبر داد (کد " + x.status + ") — دوباره تلاش کنید.")); }
+      if (x.status < 200 || x.status >= 300 || !j.ok) return reject(new Error(j.error || ("خطای سرور (کد " + x.status + ")")));
+      resolve(j);
+    };
+    x.onerror = () => reject(new Error("ارتباط با سرور برقرار نشد — اینترنت را چک کنید و دوباره تلاش کنید."));
+    x.ontimeout = () => reject(new Error("آپلود خیلی طول کشید و قطع شد — اینترنت را چک کنید یا فایل کوچک‌تری بفرستید."));
+    x.send(fd);
+  });
+}
+// POST a publish form and parse the JSON answer safely. The old publish()
+// did `await fetch(...); await r.json()` with no try/catch — if the upload
+// died mid-way or the server answered with a non-JSON error page, the
+// promise rejected silently and the user saw NOTHING (no alert, no history).
+async function postPublishForm(fd, url) {
+  let r;
+  try { r = await fetch(url, { method: "POST", body: fd }); }
+  catch (e) { throw new Error("ارتباط با سرور برقرار نشد — اینترنت را چک کنید و دوباره تلاش کنید."); }
+  let j = null;
+  try { j = await r.json(); }
+  catch (e) { throw new Error("سرور پاسخ نامعتبر داد (کد " + r.status + ") — دوباره تلاش کنید."); }
+  if (!r.ok || !j.ok) throw new Error(j.error || ("خطای سرور (کد " + r.status + ")"));
+  return j;
+}
+function deliverySummary(list) {
+  if (!list || !list.length) return "";
+  return list.map(d => `${CHANNEL_LABELS[d.platform] || d.platform}: ${d.status === "sent" ? "رسید ✅" : "ناموفق ❌" + (d.error ? " — " + d.error : "")}`).join(" | ");
+}
+// Two-phase publish when a converted copy exists (single file). The old code
+// sent the original AND the converted file in ONE giant request (e.g.
+// 30MB + 6MB); the phone upload plus 4 sequential platform sends in a
+// single Worker request could time out or run out of memory before the post
+// was even saved — and the failure was silent. Now:
+//   phase 1: original (or Telegram variant) -> Telegram, Bale, Rubika
+//   phase 2: converted copy -> Eitaa only (one file, one platform)
+// If phase 2 fails, the other three already have the post: pendingPostId
+// remembers it, so pressing publish again resumes from phase 2 only —
+// never a duplicate post. Albums (2+ files) go in one request with
+// file_0.. + file_ir_0.. (photos are small; the two-phase split is for
+// single big files).
+let pendingPostId = null;
+async function publish() {
+  const msgEl = document.getElementById("publishMsg");
+  const btn = document.getElementById("publishBtn");
+  const setMsg = (t) => { if (msgEl) msgEl.textContent = t; };
+  if (converting) { setMsg("صبر کنید تبدیل فایل تمام شود…"); return; }
+  if (btn) btn.disabled = true;
+  try {
+    const text = document.getElementById("text").value;
+    const pts = platformTextsOf();
+    const bigUnconverted = selectedFiles.find((f, i) => !convertedFiles[i] && f.size > targetMb() * 1048576 && fileKindOf(f) !== "document");
+    // BUG FIX (2026-12-08): an oversize file whose conversion failed used
+    // to publish silently — Telegram got the original, the other three
+    // failed. Stop and ask instead of degrading silently.
+    if (bigUnconverted) {
+      // Per-platform caps: Bale/Rubika accept up to 50 MB like Telegram,
+      // so when every sendable file fits 50 MB they can join the fallback —
+      // only Eitaa is left out (it needs the small variant that failed).
+      const canSendBR = selectedFiles.every((f, i) => (telegramFiles[i] || f).size <= 50 * 1048576);
+      const goFallback = confirm(`تبدیل فایل «${bigUnconverted.name}» (${mb(bigUnconverted.size)} مگ) انجام نشد، پس ایتا نمی‌تواند آن را بگیرد.\n${canSendBR ? "به تلگرام، بله و روبیکا بفرستم؟" : "فقط به تلگرام بفرستم؟"}\n(برای تلاش دوباره تبدیل، «تلاش دوباره تبدیل» را بزنید.)`);
+      if (!goFallback) { setMsg("❌ انتشار متوقف شد — اول «تلاش دوباره تبدیل» را بزنید یا فایل کوچک‌تری انتخاب کنید."); return; }
+      setMsg(canSendBR ? "📤 در حال انتشار به تلگرام، بله و روبیکا…" : "📤 در حال انتشار فقط به تلگرام…");
+      const fd = new FormData();
+      fd.append("text", text);
+      fd.append("platform_texts", JSON.stringify(pts)); if (window.appendHubFields) appendHubFields(fd);
+      // Fallback: send the Telegram variant (<=49 MB) when one exists, else
+      // the original (a >50 MB original fails server-side with a clear
+      // error — nothing more can be sent to Telegram then).
+      selectedFiles.forEach((f, i) => fd.append("file_" + i, telegramFiles[i] || f));
+      fd.append("only", canSendBR ? "telegram,bale,rubika" : "telegram");
+      const j = await postPublishForm(fd, "/api/publish");
+      setMsg(canSendBR
+        ? "منتشر شد ✅ (تلگرام، بله و روبیکا) — " + deliverySummary(j.deliveries) + " — ایتا این فایل را نگرفت چون تبدیل نشد."
+        : "منتشر شد ✅ (فقط تلگرام) — " + deliverySummary(j.deliveries) + " — بله/روبیکا/ایتا این فایل را نگرفتند چون تبدیل نشد.");
+      clearComposer();
+      return;
+    }
+    if (selectedFiles.length > 1) {
+      // Album: one request, originals (or Telegram variants for files over
+      // 50 MB — the server sends file_i to Telegram/Bale/Rubika and
+      // file_ir_i to Eitaa only, so this needs no server change) + variants.
+      setMsg("📤 در حال انتشار آلبوم…");
+      const fd = new FormData();
+      fd.append("text", text);
+      fd.append("platform_texts", JSON.stringify(pts)); if (window.appendHubFields) appendHubFields(fd);
+      selectedFiles.forEach((f, i) => fd.append("file_" + i, telegramFiles[i] || f));
+      convertedFiles.forEach((c, i) => { if (c) fd.append("file_ir_" + i, c); });
+      const j = await xhrPostPublishForm(fd, "/api/publish", (p) => setMsg(`📤 در حال آپلود آلبوم… ${p}٪`));
+      setMsg("منتشر شد ✅ — " + deliverySummary(j.deliveries));
+      clearComposer();
+      return;
+    }
+    const selectedFile = selectedFiles[0] || null;
+    const convertedFile = convertedFiles[0] || null;
+    const telegramFile = telegramFiles[0] || null;
+    if (convertedFile && selectedFile) {
+      // Avoid duplicating phase 1 when re-publishing after a failed
+      // phase 2: if an identical panel post was just created and its
+      // Telegram copy is already sent, resume from phase 2 only.
+      // The stored file name is the uploaded file's name — the Telegram
+      // variant's name when one was sent, else the original's.
+      const tgName = telegramFile ? telegramFile.name : null;
+      if (!pendingPostId) {
+        try {
+          const h = await api("/api/posts");
+          const recent = (h.posts || []).find(p => p.text === text && (p.file_name === selectedFile.name || (tgName && p.file_name === tgName)) && (Date.now() - p.created_at) < 10 * 60 * 1000
+            && (p.deliveries || []).some(d => d.platform === "telegram" && d.status === "sent"));
+          if (recent) { pendingPostId = recent.id; setMsg("تلگرام، بله و روبیکا ✅ (قبلاً فرستاده شده‌اند) — در حال ارسال نسخه کم‌حجم به ایتا…"); }
+        } catch (e) {}
+      }
+      const originalTooBig = selectedFile.size > 50 * 1048576;
+      // Phase 1 sends the Telegram variant when one exists (original over
+      // 50 MB), else the original itself — to Telegram, Bale and Rubika
+      // (all three accept up to 50 MB). No Telegram variant and an
+      // oversize original -> the small variant goes to all four (old path).
+      const telegramSend = telegramFile || (!originalTooBig ? selectedFile : null);
+      const tgLabel = telegramFile ? "نسخه تلگرام (تا ۴۹ مگ)" : "نسخه اصلی";
+      let phase1Deliveries = [];
+      if (!pendingPostId && telegramSend) {
+        setMsg(`📤 در حال آپلود ${tgLabel} به تلگرام، بله و روبیکا…`);
+        const fd1 = new FormData();
+        fd1.append("text", text);
+        fd1.append("platform_texts", JSON.stringify(pts)); if (window.appendHubFields) appendHubFields(fd1);
+        fd1.append("file", telegramSend);
+        fd1.append("kind", fileKindOf(telegramSend));
+        fd1.append("only", "telegram,bale,rubika");
+        try {
+          const j1 = await xhrPostPublishForm(fd1, "/api/publish", (p) => setMsg(`📤 در حال آپلود ${tgLabel} به تلگرام، بله و روبیکا… ${p}٪`));
+          pendingPostId = j1.post_id;
+          phase1Deliveries = j1.deliveries || [];
+          setMsg("تلگرام، بله و روبیکا ✅ — در حال ارسال نسخه کم‌حجم به ایتا…");
+        } catch (e1) {
+          let resumed = false;
+          try {
+            const h = await api("/api/posts");
+            const recent = (h.posts || []).find(p => p.text === text && (p.file_name === selectedFile.name || (tgName && p.file_name === tgName)) && (Date.now() - p.created_at) < 5 * 60 * 1000);
+            if (recent) { pendingPostId = recent.id; resumed = true; }
+          } catch (e) {}
+          if (!resumed) {
+            setMsg(`⚠️ ${tgLabel} به تلگرام نرسید (` + e1.message + ") — نسخه کم‌حجم به هر ۴ کانال فرستاده می‌شود…");
+            const fdf = new FormData();
+            fdf.append("text", text);
+            fdf.append("platform_texts", JSON.stringify(pts)); if (window.appendHubFields) appendHubFields(fdf);
+            fdf.append("file", convertedFile);
+            fdf.append("kind", fileKindOf(convertedFile));
+            const jf = await postPublishForm(fdf, "/api/publish");
+            setMsg("منتشر شد ✅ (نسخه کم‌حجم) — " + deliverySummary(jf.deliveries));
+            clearComposer();
+            return;
+          }
+          setMsg("تلگرام، بله و روبیکا ✅ — در حال ارسال نسخه کم‌حجم به ایتا…");
+        }
+      } else if (originalTooBig && !pendingPostId) {
+        setMsg(`⚠️ فایل اصلی ${mb(selectedFile.size)} مگ است و نسخه تلگرام (۴۹ مگ) ساخته نشد — نسخه کم‌حجم به هر ۴ کانال فرستاده می‌شود…`);
+        const fdf = new FormData();
+        fdf.append("text", text);
+        fdf.append("platform_texts", JSON.stringify(pts)); if (window.appendHubFields) appendHubFields(fdf);
+        fdf.append("file", convertedFile);
+        fdf.append("kind", fileKindOf(convertedFile));
+        const jf = await postPublishForm(fdf, "/api/publish");
+        setMsg("منتشر شد ✅ (نسخه کم‌حجم) — " + deliverySummary(jf.deliveries));
+        clearComposer();
+        return;
+      } else {
+        setMsg("در حال ارسال نسخه کم‌حجم به ایتا… (تلگرام، بله و روبیکا قبلاً فرستاده شده‌اند)");
+      }
+      const fd2 = new FormData();
+      fd2.append("post_id", pendingPostId);
+      fd2.append("file_ir", convertedFile);
+      const j2 = await postPublishForm(fd2, "/api/publish-variant");
+      pendingPostId = null;
+      // Phase 1 deliveries (Telegram/Bale/Rubika) + phase 2 (Eitaa);
+      // on a phase-2-only resume, phase1Deliveries is empty and the
+      // earlier message already said the other three were sent.
+      const allDeliveries = [...phase1Deliveries, ...(j2.deliveries || [])];
+      setMsg("منتشر شد ✅ — " + deliverySummary(allDeliveries));
+      clearComposer();
+    } else {
+      setMsg("📤 در حال انتشار…");
+      const fd = new FormData();
+      fd.append("text", text);
+      fd.append("platform_texts", JSON.stringify(pts)); if (window.appendHubFields) appendHubFields(fd);
+      if (selectedFile) { fd.append("file", selectedFile); fd.append("kind", fileKindOf(selectedFile)); }
+      const j = await postPublishForm(fd, "/api/publish");
+      setMsg("منتشر شد ✅ — " + deliverySummary(j.deliveries));
+      clearComposer();
+    }
+  } catch (e) {
+    setMsg("❌ " + (e.message || "انتشار ناموفق بود") + (pendingPostId
+      ? " — تلگرام، بله و روبیکا فرستاده شده‌اند؛ دوباره «انتشار» را بزنید تا فقط ایتا فرستاده شود (بقیه دوباره نمی‌روند)."
+      : " — دوباره تلاش کنید."));
+  } finally {
+    if (btn) btn.disabled = false;
+    loadPosts();
+  }
+}
+// --- Scheduling (text posts only — files are never stored) ---
+async function publishScheduled() {
+  const msgEl = document.getElementById("publishMsg");
+  const when = document.getElementById("scheduleAt").value;
+  if (!when) { msgEl.textContent = "اول زمان انتشار را انتخاب کنید."; return; }
+  const at = new Date(when).getTime();
+  if (!at || at <= Date.now()) { msgEl.textContent = "زمان باید در آینده باشد."; return; }
+  if (selectedFiles.length) { msgEl.textContent = "پست فایل‌دار را نمی‌شود زمان‌بندی کرد — فایل در پنل ذخیره نمی‌شود؛ زمان‌بندی فقط برای متن است."; return; }
+  msgEl.textContent = "در حال زمان‌بندی…";
+  const fd = new FormData();
+  fd.append("text", document.getElementById("text").value);
+  fd.append("platform_texts", JSON.stringify(platformTextsOf())); if (window.appendHubFields) appendHubFields(fd);
+  fd.append("scheduled_at", String(at));
+  try {
+    const j = await postPublishForm(fd, "/api/publish");
+    msgEl.textContent = `⏰ زمان‌بندی شد ✅ — ${new Date(at).toLocaleString("fa-IR")} منتشر می‌شود.`;
+    clearComposer();
+    loadPosts();
+  } catch (e) { msgEl.textContent = "❌ " + (e.message || "زمان‌بندی ناموفق بود"); }
+}
+// --- Drafts & templates ---
+async function saveDraft() {
+  const text = document.getElementById("text").value;
+  if (!text.trim()) { document.getElementById("publishMsg").textContent = "متن پیش‌نویس خالی است."; return; }
+  try {
+    const r = await api("/api/drafts", { method: "POST", body: JSON.stringify({ text, tags: document.getElementById("postTags")?.value || "", campaign: document.getElementById("postCampaign")?.value || "" }) });
+    document.getElementById("publishMsg").textContent = r.ok ? "پیش‌نویس ذخیره شد ✅" : ("❌ " + (r.error || "ذخیره ناموفق بود"));
+    loadDrafts();
+  } catch (e) { document.getElementById("publishMsg").textContent = "خطا در اتصال به سرور."; }
+}
+async function loadDrafts() {
+  let r = { drafts: [] };
+  try { r = await api("/api/drafts"); } catch (e) { return; }
+  document.getElementById("draftsBox").innerHTML = (r.drafts || []).length
+    ? "<b>پیش‌نویس‌ها:</b> " + (r.drafts || []).map(d => `<span class="badge" style="cursor:pointer" onclick="useDraft('${d.id}')">${esc((d.text || "").slice(0, 30))}…</span> <a href="#" onclick="deleteDraft('${d.id}');return false">حذف</a>`).join(" ")
+    : "";
+  window._drafts = Object.fromEntries((r.drafts || []).map(d => [d.id, d.text]));
+}
+function useDraft(id) { document.getElementById("text").value = (window._drafts || {})[id] || ""; window.scrollTo(0, 0); }
+async function deleteDraft(id) { await api("/api/drafts?id=" + encodeURIComponent(id), { method: "DELETE" }); loadDrafts(); }
+async function saveTemplate() {
+  const text = document.getElementById("text").value;
+  const name = document.getElementById("templateName").value.trim() || "قالب";
+  if (!text.trim()) { document.getElementById("publishMsg").textContent = "متن قالب خالی است."; return; }
+  try {
+    const r = await api("/api/templates", { method: "POST", body: JSON.stringify({ name, text }) });
+    document.getElementById("publishMsg").textContent = r.ok ? "قالب ذخیره شد ✅" : ("❌ " + (r.error || "ذخیره ناموفق بود"));
+    document.getElementById("templateName").value = "";
+    loadTemplates();
+  } catch (e) { document.getElementById("publishMsg").textContent = "خطا در اتصال به سرور."; }
+}
+async function loadTemplates() {
+  let r = { templates: [] };
+  try { r = await api("/api/templates"); } catch (e) { return; }
+  document.getElementById("templatesBox").innerHTML = (r.templates || []).length
+    ? "<b>قالب‌ها:</b> " + (r.templates || []).map(t => `<span class="badge" style="cursor:pointer" onclick="useTemplate('${t.id}')">${esc(t.name)}</span> <a href="#" onclick="deleteTemplate('${t.id}');return false">حذف</a>`).join(" ")
+    : "";
+  window._templates = Object.fromEntries((r.templates || []).map(t => [t.id, t.text]));
+}
+function useTemplate(id) { document.getElementById("text").value = (window._templates || {})[id] || ""; window.scrollTo(0, 0); }
+async function deleteTemplate(id) { await api("/api/templates?id=" + encodeURIComponent(id), { method: "DELETE" }); loadTemplates(); }
+// --- Per-platform preview ---
+async function previewPost() {
+  const box = document.getElementById("previewBox");
+  box.innerHTML = "<p class='muted'>در حال ساخت پیش‌نمایش…</p>";
+  try {
+    const r = await api("/api/preview", { method: "POST", body: JSON.stringify({ text: document.getElementById("text").value }) });
+    if (!r.ok) { box.innerHTML = "<p class='muted'>❌ " + esc(r.error || "پیش‌نمایش ناموفق بود") + "</p>"; return; }
+    box.innerHTML = PLATFORMS.map(([p, label]) => {
+      const pv = r.preview[p];
+      return `<div class="post"><b>${label}</b><div style="white-space:pre-wrap">${esc(pv.text)}</div>${pv.buttons.length ? `<div class="muted">دکمه‌ها: ${pv.buttons.map(b => esc(b.text)).join(" | ")}</div>` : ""}</div>`;
+    }).join("");
+  } catch (e) { box.innerHTML = "<p class='muted'>خطا در اتصال به سرور.</p>"; }
+}
+// --- History: filters, stats, retry, edit/delete, attach missing file ---
+let allPosts = []; window.allPosts = allPosts;
+async function loadStats() {
+  try {
+    const r = await api("/api/stats");
+    if (r.ok) {
+      document.getElementById("statsLine").textContent = `آمار: ${r.totalPosts} پست — ` + PLATFORMS.map(([p, label]) => `${label} ✅${r.stats[p].sent} ❌${r.stats[p].failed}`).join(" | ");
+    }
+  } catch (e) {}
+}
+async function loadPosts() {
+  const r = await api("/api/posts");
+  allPosts = r.posts || []; window.allPosts = allPosts;
+  loadStats();
+  const kindF = document.getElementById("filterKind").value;
+  const failedOnly = document.getElementById("filterFailed").checked;
+  const q = document.getElementById("filterText").value.trim();
+  const el = document.getElementById("posts");
+  const shown = allPosts.filter(p => (!kindF || p.kind === kindF) && (!failedOnly || (p.deliveries || []).some(d => d.status === "failed")) && (!q || (p.text || "").includes(q)));
+  el.innerHTML = shown.map(p => {
+    const failed = (p.deliveries || []).filter(d => d.status === "failed");
+    const missing = p.missing_files && p.missing_files !== "[]";
+    const retryBtn = failed.length ? `<div style="margin-top:6px">${failed.map(d => `<button class="ghost" onclick="retryPost('${p.id}','${d.platform}')">🔁 تلاش مجدد ${d.platform}</button>`).join(" ")}</div><div class="muted" id="retry-${p.id}"></div>` : "";
+    const attachBtn = missing ? `<div style="margin-top:6px"><label class="muted">📎 افزودن فایل و ارسال کامل: </label><input type="file" id="attach-${p.id}" style="width:auto"><button class="ghost" onclick="attachMissingFile('${p.id}')">ارسال کامل</button></div><div class="muted" id="attachmsg-${p.id}"></div>` : "";
+    const sched = p.status === "scheduled" ? ` <span class="badge">⏰ زمان‌بندی: ${new Date(p.scheduled_at).toLocaleString("fa-IR")}</span>` : "";
+    return `<div class="post"><div>${esc((p.text || "").slice(0, 200))}</div><div class="muted">${esc(p.file_name || "")} ${missing ? "⚠️ فایل ناقص" : ""}${sched}</div><div>${(p.deliveries || []).map(d => `<span class="badge ${d.status}">${d.platform}: ${d.status === "sent" ? "رسید" : "ناموفق"}${d.error ? " — " + esc(d.error) : ""}</span>`).join(" ")}</div>${retryBtn}${attachBtn}<div class="row" style="margin-top:6px"><button class="ghost" onclick="editPost('${p.id}')">✏️ ویرایش متن</button><button class="danger" onclick="deletePost('${p.id}')">🗑️ حذف</button></div><div class="muted" id="postmsg-${p.id}"></div></div>`;
+  }).join("") || '<p class="muted">پستی نیست.</p>';
+}
+async function editPost(postId) {
+  const p = allPosts.find(x => x.id === postId);
+  const next = prompt("متن جدید پست:", p ? p.text : "");
+  if (next === null) return;
+  const msg = document.getElementById(`postmsg-${postId}`);
+  if (msg) msg.textContent = "در حال ویرایش…";
+  let r;
+  try { r = await api("/api/posts", { method: "PATCH", body: JSON.stringify({ post_id: postId, text: next }) }); }
+  catch (e) { if (msg) msg.textContent = "خطا در اتصال به سرور."; return; }
+  if (r.ok) {
+    if (msg) msg.textContent = "ویرایش شد ✅ — " + (r.results || []).map(x => `${x.platform}: ${x.ok ? "انجام شد" : "ناموفق (" + (x.error || "") + ")"}`).join(" | ");
+    loadPosts();
+  } else if (msg) msg.textContent = "❌ " + (r.error || "ویرایش ناموفق بود");
+}
+async function deletePost(postId) {
+  if (!confirm("این پست حذف شود؟ (پیام‌های فرستاده‌شده هم در تلگرام/بله/روبیکا حذف می‌شوند؛ ایتا را باید دستی حذف کنید.)")) return;
+  const msg = document.getElementById(`postmsg-${postId}`);
+  let r;
+  try { r = await api("/api/posts?id=" + encodeURIComponent(postId), { method: "DELETE" }); }
+  catch (e) { if (msg) msg.textContent = "خطا در اتصال به سرور."; return; }
+  if (r.ok) {
+    if (msg) msg.textContent = "حذف شد ✅ — " + (r.results || []).map(x => `${x.platform}: ${x.ok ? "حذف شد" : (x.error || "ناموفق")}`).join(" | ");
+    loadPosts();
+  } else if (msg) msg.textContent = "❌ " + (r.error || "حذف ناموفق بود");
+}
+async function attachMissingFile(postId) {
+  const input = document.getElementById("attach-" + postId);
+  const msg = document.getElementById("attachmsg-" + postId);
+  const f = input && input.files[0];
+  if (!f) { if (msg) msg.textContent = "اول فایل را انتخاب کنید."; return; }
+  if (msg) msg.textContent = "در حال ارسال فایل کامل…";
+  const fd = new FormData();
+  fd.append("post_id", postId);
+  fd.append("file", f);
+  try {
+    const j = await postPublishForm(fd, "/api/attach-missing-file");
+    if (msg) msg.textContent = "ارسال کامل شد ✅ — " + deliverySummary(j.deliveries);
+    loadPosts();
+  } catch (e) { if (msg) msg.textContent = "❌ " + (e.message || "ارسال ناموفق بود"); }
+}
+loadMe(); loadChannels(); loadPosts(); loadSmart();
+</script>
+<script src="/hub.js"></script>
+</body>
+</html>

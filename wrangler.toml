@@ -1,0 +1,26 @@
+# Ilqar Hub — Ilqar Labs
+# Separate product from publisher-panel: own Worker, own D1, own secrets.
+# Cloudflare Workers + D1 + Cron Triggers. No R2 (files stream through).
+name = "ilqar-hub"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ilqar-hub"
+database_id = "62cd4546-c56b-4fa8-abc1-f72e620831c1"
+
+[assets]
+binding = "ASSETS"
+directory = "./public"
+run_worker_first = false
+
+# Smart-publish poll + scheduled/recurring/timed-delete maintenance.
+# Smart publishing is OFF by default in this panel (explicit opt-in only),
+# so it can never double-forward alongside the older publisher panel.
+[triggers]
+crons = ["* * * * *"]
+
+[vars]
+ADMIN_EMAIL = "javad.rashidi.1995@gmail.com"

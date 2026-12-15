@@ -1,0 +1,345 @@
+/* Ilqar Hub v3 — dashboard, Jalali calendar, queue, library, automation,
+   analytics, content assistant. Publishing engine lives in index.html. */
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const faNum = (n) => Number(n || 0).toLocaleString("fa-IR");
+  const faDate = (t) => new Date(t).toLocaleString("fa-IR", { dateStyle: "medium", timeStyle: "short" });
+  const PL = { telegram: "تلگرام", bale: "بله", rubika: "روبیکا", eitaa: "ایتا" };
+  const PLI = { telegram: "ت", bale: "ب", rubika: "ر", eitaa: "ا" };
+  let dash = null, calCursor = new Date(), libraryItems = [], rules = [];
+
+  window.toast = function (t) {
+    const el = $("toast"); el.textContent = t; el.classList.add("show");
+    setTimeout(() => el.classList.remove("show"), 3200);
+  };
+
+  /* ---------- navigation ---------- */
+  const VIEW_OF = {
+    "view-dashboard": "dashboard", composeCard: "compose", assistantCard: "compose",
+    "view-calendar": "calendar", "view-queue": "queue", "view-library": "library",
+    topSmartCard: "automation", smartCard: "automation", "view-automation": "automation",
+    channelsCard: "channels", roadmapCard: "channels", "view-analytics": "analytics",
+    historyCard: "history", adminsCard: "team", settingsCard: "settings", "view-settings": "settings",
+  };
+  const TITLES = { dashboard: "داشبورد", compose: "ساخت محتوا", calendar: "تقویم محتوایی", queue: "صف انتشار",
+    library: "کتابخانه محتوا", automation: "اتوماسیون", channels: "کانال‌ها", analytics: "آمار و گزارش",
+    history: "تاریخچه انتشار", team: "تیم و ادمین‌ها", settings: "تنظیمات" };
+  window.showView = function (v) {
+    document.querySelectorAll(".navitem").forEach((b) => b.classList.toggle("active", b.dataset.view === v));
+    $("viewTitle").textContent = TITLES[v] || v;
+    const isAdmin = window.meRole === "admin";
+    for (const [id, view] of Object.entries(VIEW_OF)) {
+      const el = $(id); if (!el) continue;
+      let show = view === v;
+      if (isAdmin && ["channels", "settings", "team"].includes(view)) show = false;
+      if (id === "adminsCard" && window.meRole !== "owner") show = false;
+      if (id === "topSmartCard" && isAdmin) show = false;
+      el.style.display = show ? "" : "none";
+    }
+    if (v === "dashboard" || v === "analytics") loadDashboard();
+    if (v === "calendar") loadCalendar();
+    if (v === "queue") loadQueue();
+    if (v === "library") loadLibrary();
+    if (v === "automation") loadRules();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  window.hubOnAuth = function () {
+    document.body.classList.remove("pre-auth");
+    $("heroCard").style.display = "none";
+    document.querySelectorAll(".navitem[data-owner]").forEach((b) => {
+      b.style.display = window.meRole === "admin" ? "none" : "";
+    });
+    loadDashboard(); loadQueue();
+    showView("dashboard");
+  };
+
+  /* ---------- composer extras ---------- */
+  window.appendHubFields = function (fd) {
+    const g = (id) => ($(id) ? $(id).value.trim() : "");
+    if (g("postTags")) fd.append("tags", g("postTags"));
+    if (g("postCampaign")) fd.append("campaign", g("postCampaign"));
+    if (g("postRepeat")) fd.append("repeat_rule", g("postRepeat"));
+    const ad = g("postAutoDelete");
+    if (ad) { const t = new Date(ad).getTime(); if (t > Date.now()) fd.append("auto_delete_at", String(t)); }
+  };
+  function charCount() {
+    const t = $("text").value;
+    $("charCount").textContent = faNum(t.length) + " نویسه" +
+      (t.length > 1024 ? " — کپشن فایل در روبیکا/ایتا دو بخش می‌شود" : "") +
+      (t.length > 4096 ? " — از سقف تلگرام (۴۰۹۶) بیشتر است!" : "");
+  }
+
+  /* ---------- dashboard + analytics ---------- */
+  async function loadDashboard() {
+    let r; try { r = await api("/api/dashboard"); } catch (e) { return; }
+    if (!r.ok) return;
+    dash = r;
+    $("kpiTotal").textContent = faNum(r.total);
+    $("kpiPublished").textContent = faNum(r.published);
+    $("kpiScheduled").textContent = faNum(r.scheduled);
+    $("kpiRate").textContent = faNum(r.successRate) + "٪";
+    $("kpiLast7").textContent = "۷ روز اخیر: " + faNum(r.last7) + " پست";
+    $("kpiUpcoming").textContent = "۷ روز آینده: " + faNum(r.upcomingCount) + " پست در صف";
+    const qBadge = $("queueCount");
+    if (r.scheduled > 0) { qBadge.style.display = ""; qBadge.textContent = faNum(r.scheduled); }
+    else qBadge.style.display = "none";
+    // chart
+    const max = Math.max(1, ...r.series.map((s) => s.posts));
+    $("chart").innerHTML = r.series.map((s) => {
+      const d = new Date(s.day).toLocaleDateString("fa-IR", { day: "numeric", month: "numeric" });
+      return `<div class="bar" title="${d} — ${faNum(s.posts)} پست، ${faNum(s.sent)} رسید، ${faNum(s.failed)} ناموفق">
+        <div class="b" style="height:${Math.max(3, (s.posts / max) * 118)}px"></div><span>${d}</span></div>`;
+    }).join("");
+    // channel health
+    const chMap = {}; (r.channels || []).forEach((c) => (chMap[c.platform] = c));
+    $("channelHealth").innerHTML = Object.keys(PL).map((p) => {
+      const c = chMap[p], st = r.platforms[p] || { sent: 0, failed: 0 };
+      const tot = st.sent + st.failed, rate = tot ? Math.round((st.sent / tot) * 100) : 100;
+      const connected = c && (c.token_hint || window.meRole === "admin");
+      return `<div class="platrow"><div class="pdot p-${p}">${PLI[p]}</div>
+        <div style="min-width:120px"><b>${PL[p]}</b><div class="muted">${esc(c?.name || "—")} ${esc(c?.address || "")}</div></div>
+        <div class="meter"><i style="width:${rate}%"></i></div>
+        <span class="muted">${faNum(st.sent)}✅ ${faNum(st.failed)}❌</span>
+        <span class="health ${connected ? "ok" : "no"}">${connected ? "متصل" : "توکن ندارد"}</span></div>`;
+    }).join("");
+    $("upcomingList").innerHTML = (r.upcoming || []).length ? r.upcoming.map((p) =>
+      `<div class="post"><b>${faDate(p.scheduled_at)}</b> ${p.repeat_rule ? `<span class="tagchip">تکرار: ${{ daily: "روزانه", weekly: "هفتگی", monthly: "ماهانه" }[p.repeat_rule]}</span>` : ""}
+       ${p.campaign ? `<span class="tagchip">${esc(p.campaign)}</span>` : ""}
+       <div>${esc((p.text || "").slice(0, 140))}</div></div>`).join("")
+      : '<p class="muted">پستی در صف نیست. از «ساخت محتوا» زمان‌بندی کنید.</p>';
+    $("failureList").innerHTML = (r.recentFailures || []).length ? r.recentFailures.map((f) =>
+      `<div class="post"><span class="badge failed">${PL[f.platform] || f.platform}</span> <span class="muted">${faDate(f.updated_at)}</span>
+       <div>${esc(f.text || "")}</div><div class="muted">${esc(f.error || "")}</div></div>`).join("")
+      : '<p class="muted">خطای تازه‌ای نیست ✅</p>';
+    // analytics view
+    const a = $("analyticsBody");
+    if (a) {
+      const tags = {}, camps = {};
+      (window.allPosts || []).forEach((p) => {
+        (p.tags || "").split(/[,،]/).map((x) => x.trim()).filter(Boolean).forEach((t) => (tags[t] = (tags[t] || 0) + 1));
+        if (p.campaign) camps[p.campaign] = (camps[p.campaign] || 0) + 1;
+      });
+      const top = (o) => Object.entries(o).sort((x, y) => y[1] - x[1]).slice(0, 8)
+        .map(([k, v]) => `<span class="tagchip">${esc(k)} × ${faNum(v)}</span>`).join(" ") || '<span class="muted">هنوز داده‌ای نیست</span>';
+      a.innerHTML = `
+        <div class="kpis">
+          <div class="kpi"><div class="n">${faNum(r.sent)}</div><div class="t">تحویل موفق</div></div>
+          <div class="kpi"><div class="n">${faNum(r.failed)}</div><div class="t">تحویل ناموفق</div></div>
+          <div class="kpi"><div class="n">${faNum(r.drafts)}</div><div class="t">پیش‌نویس</div></div>
+          <div class="kpi"><div class="n">${faNum(r.successRate)}٪</div><div class="t">نرخ موفقیت کلی</div></div>
+        </div>
+        <div class="card"><h2>عملکرد هر کانال</h2>${$("channelHealth").innerHTML}</div>
+        <div class="grid">
+          <div class="card"><h2>برچسب‌های پرکاربرد</h2>${top(tags)}</div>
+          <div class="card"><h2>کمپین‌ها</h2>${top(camps)}</div>
+        </div>`;
+    }
+  }
+  window.loadDashboard = loadDashboard;
+
+  /* ---------- Jalali calendar ---------- */
+  window.calMove = function (m) { calCursor.setMonth(calCursor.getMonth() + m); loadCalendar(); };
+  async function loadCalendar() {
+    const y = calCursor.getFullYear(), m = calCursor.getMonth();
+    const from = new Date(y, m, 1).getTime(), to = new Date(y, m + 1, 1).getTime() - 1;
+    $("calTitle").textContent = calCursor.toLocaleDateString("fa-IR", { month: "long", year: "numeric" });
+    let posts = [];
+    try { const r = await api(`/api/calendar?from=${from}&to=${to}`); posts = r.posts || []; } catch (e) {}
+    const byDay = {};
+    posts.forEach((p) => {
+      const t = p.scheduled_at || p.created_at, d = new Date(t).getDate();
+      (byDay[d] = byDay[d] || []).push({ ...p, t });
+    });
+    const firstDow = (new Date(y, m, 1).getDay() + 1) % 7; // Saturday-first
+    const days = new Date(y, m + 1, 0).getDate(), today = new Date();
+    let html = ["شنبه", "یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه"]
+      .map((d) => `<div class="dow">${d}</div>`).join("");
+    for (let i = 0; i < firstDow; i++) html += '<div class="day out"></div>';
+    for (let d = 1; d <= days; d++) {
+      const date = new Date(y, m, d);
+      const jal = date.toLocaleDateString("fa-IR", { day: "numeric" });
+      const evs = (byDay[d] || []).map((p) =>
+        `<span class="ev ${p.status === "scheduled" ? "sched" : ""}" title="${esc(p.text || "")}">
+         <span class="tm">${new Date(p.t).toLocaleTimeString("fa-IR", { hour: "2-digit", minute: "2-digit" })}</span>
+         ${esc((p.text || p.kind || "").slice(0, 26))}</span>`).join("");
+      const isToday = today.getDate() === d && today.getMonth() === m && today.getFullYear() === y;
+      html += `<div class="day ${isToday ? "today" : ""} ${byDay[d] ? "has" : ""}"><div class="dn">${jal}</div>${evs}</div>`;
+    }
+    $("calGrid").innerHTML = html;
+    $("calList").innerHTML = posts.length ? posts.map((p) =>
+      `<div class="post"><b>${faDate(p.scheduled_at || p.created_at)}</b>
+       <span class="badge ${p.status === "published" ? "sent" : ""}">${p.status === "scheduled" ? "⏰ در صف" : "منتشر شده"}</span>
+       ${p.campaign ? `<span class="tagchip">${esc(p.campaign)}</span>` : ""}
+       <div>${esc((p.text || "").slice(0, 160))}</div></div>`).join("")
+      : '<p class="muted">این ماه پستی نیست.</p>';
+  }
+
+  /* ---------- queue ---------- */
+  async function loadQueue() {
+    let r; try { r = await api("/api/queue"); } catch (e) { return; }
+    if (!r.ok) return;
+    $("queueScheduled").innerHTML = (r.scheduled || []).length ? r.scheduled.map((p) =>
+      `<div class="item"><b>⏰ ${faDate(p.scheduled_at)}</b>
+       ${p.repeat_rule ? `<span class="tagchip">تکرار ${{ daily: "روزانه", weekly: "هفتگی", monthly: "ماهانه" }[p.repeat_rule]}</span>` : ""}
+       ${p.campaign ? `<span class="tagchip">${esc(p.campaign)}</span>` : ""}
+       <div>${esc((p.text || "").slice(0, 220))}</div>
+       <div class="row" style="margin-top:8px">
+         <button class="ghost small" onclick="reschedulePost('${p.id}')">جابه‌جایی زمان</button>
+         <button class="ghost small" onclick="duplicatePost('${p.id}')">کپی به پیش‌نویس</button>
+         <button class="danger small" onclick="deletePost('${p.id}');setTimeout(loadQueue,600)">حذف از صف</button>
+       </div></div>`).join("")
+      : '<p class="muted">صف خالی است.</p>';
+    $("queueDrafts").innerHTML = (r.drafts || []).length ? r.drafts.map((p) =>
+      `<div class="item"><span class="muted">${faDate(p.created_at)}</span>
+       ${p.campaign ? `<span class="tagchip">${esc(p.campaign)}</span>` : ""}
+       <div>${esc((p.text || "").slice(0, 220))}</div>
+       <div class="row" style="margin-top:8px">
+         <button class="ghost small" onclick="useQueueDraft('${p.id}')">ویرایش و انتشار</button>
+         <button class="ghost small" onclick="reschedulePost('${p.id}')">زمان‌بندی</button>
+         <button class="danger small" onclick="deleteDraft('${p.id}');setTimeout(loadQueue,600)">حذف</button>
+       </div></div>`).join("")
+      : '<p class="muted">پیش‌نویسی نیست.</p>';
+    window._queueDrafts = Object.fromEntries((r.drafts || []).map((d) => [d.id, d.text]));
+  }
+  window.loadQueue = loadQueue;
+  window.useQueueDraft = function (id) {
+    $("text").value = (window._queueDrafts || {})[id] || ""; charCount(); showView("compose");
+  };
+  window.reschedulePost = async function (id) {
+    const v = prompt("زمان جدید را وارد کنید (مثل 2026-12-20T19:00):");
+    if (!v) return;
+    const at = new Date(v).getTime();
+    if (!at || at <= Date.now()) { toast("زمان باید در آینده باشد"); return; }
+    const r = await api("/api/posts/reschedule", { method: "POST", body: JSON.stringify({ post_id: id, scheduled_at: at }) });
+    toast(r.ok ? "زمان‌بندی به‌روز شد ✅" : "❌ " + (r.error || "ناموفق"));
+    loadQueue(); loadDashboard();
+  };
+  window.duplicatePost = async function (id) {
+    const r = await api("/api/posts/duplicate", { method: "POST", body: JSON.stringify({ post_id: id }) });
+    toast(r.ok ? "کپی در پیش‌نویس‌ها ذخیره شد ✅" : "❌ " + (r.error || "ناموفق"));
+    loadQueue(); if (window.loadDrafts) loadDrafts();
+  };
+
+  /* ---------- library ---------- */
+  async function loadLibrary() {
+    let r; try { r = await api("/api/library"); } catch (e) { return; }
+    libraryItems = r.items || [];
+    renderLibrary();
+  }
+  window.renderLibrary = function () {
+    const q = ($("libSearch")?.value || "").trim();
+    const items = libraryItems.filter((i) => !q || (i.title + i.body + i.tags).includes(q));
+    const kindFa = { caption: "کپشن آماده", media: "رسانه", link: "لینک", idea: "ایده محتوا" };
+    $("libraryList").innerHTML = items.length ? items.map((i) =>
+      `<div class="item"><b>${esc(i.title)}</b> <span class="tagchip">${kindFa[i.kind] || i.kind}</span>
+       ${(i.tags || "").split(/[,،]/).map((t) => t.trim()).filter(Boolean).map((t) => `<span class="tagchip">${esc(t)}</span>`).join("")}
+       <div style="white-space:pre-wrap">${esc((i.body || "").slice(0, 300))}</div>
+       ${i.url ? `<div dir="ltr" style="text-align:left"><a href="${esc(i.url)}" target="_blank" rel="noopener">${esc(i.url)}</a></div>` : ""}
+       <div class="row" style="margin-top:8px">
+         <button class="ghost small" onclick="useLibrary('${i.id}')">استفاده در پست</button>
+         <button class="danger small" onclick="deleteLibrary('${i.id}')">حذف</button>
+       </div></div>`).join("")
+      : '<p class="muted">کتابخانه خالی است — کپشن‌های آماده، ایده‌ها و لینک‌های پرکاربرد را اینجا نگه دارید.</p>';
+  };
+  window.addLibrary = async function () {
+    const r = await api("/api/library", { method: "POST", body: JSON.stringify({
+      title: $("libTitle").value, kind: $("libKind").value, body: $("libBody").value,
+      url: $("libUrl").value, tags: $("libTags").value }) });
+    if (r.ok) { toast("به کتابخانه اضافه شد ✅"); ["libTitle", "libBody", "libUrl", "libTags"].forEach((id) => ($(id).value = "")); loadLibrary(); }
+    else toast("❌ " + (r.error || "ناموفق"));
+  };
+  window.useLibrary = function (id) {
+    const i = libraryItems.find((x) => x.id === id); if (!i) return;
+    $("text").value = i.body || i.title; charCount(); showView("compose"); toast("در ویرایشگر گذاشته شد");
+  };
+  window.deleteLibrary = async function (id) {
+    if (!confirm("حذف شود؟")) return;
+    await api("/api/library?id=" + encodeURIComponent(id), { method: "DELETE" }); loadLibrary();
+  };
+
+  /* ---------- automation rules ---------- */
+  async function loadRules() {
+    let r; try { r = await api("/api/rules"); } catch (e) { return; }
+    rules = r.rules || [];
+    $("rulesList").innerHTML = rules.length ? rules.map((x) =>
+      `<div class="item"><div class="row" style="justify-content:space-between">
+         <b>${esc(x.name)}</b>
+         <label class="switch"><input type="checkbox" ${x.enabled ? "checked" : ""} onchange="toggleRule('${x.id}',this.checked)"><i></i></label>
+       </div>
+       <div class="muted">اگر متن پست شامل «${esc(x.keyword)}» باشد، این متن خودکار به انتهای پست اضافه می‌شود:</div>
+       <div style="white-space:pre-wrap">${esc(x.response_text)}</div>
+       <div class="row" style="margin-top:8px"><button class="danger small" onclick="deleteRule('${x.id}')">حذف قانون</button></div>
+       </div>`).join("")
+      : '<p class="muted">هنوز قانونی نیست. مثال: کلمه «مناجات» ← هشتگ‌ها و لینک کانال خودکار اضافه شوند.</p>';
+  }
+  window.addRule = async function () {
+    const r = await api("/api/rules", { method: "POST", body: JSON.stringify({
+      name: $("ruleName").value, keyword: $("ruleKeyword").value, response_text: $("ruleText").value }) });
+    if (r.ok) { toast("قانون اتوماسیون ساخته شد ✅"); ["ruleName", "ruleKeyword", "ruleText"].forEach((id) => ($(id).value = "")); loadRules(); }
+    else toast("❌ " + (r.error || "ناموفق"));
+  };
+  window.toggleRule = async function (id, on) {
+    await api("/api/rules", { method: "POST", body: JSON.stringify({ id, enabled: on }) });
+    toast(on ? "قانون روشن شد" : "قانون خاموش شد");
+  };
+  window.deleteRule = async function (id) {
+    if (!confirm("قانون حذف شود؟")) return;
+    await api("/api/rules?id=" + encodeURIComponent(id), { method: "DELETE" }); loadRules();
+  };
+
+  /* ---------- content assistant (offline, honest) ---------- */
+  const TAGMAP = { مناجات: "#مناجات #دعا #ذکر", ذکر: "#ذکر #استغفار #آرامش", قرآن: "#قرآن #تلاوت #تدبر",
+    حدیث: "#حدیث #اهل_بیت", امام: "#امام_علی #نهج_البلاغه", مثنوی: "#مثنوی #مولانا #عرفان",
+    مدیتیشن: "#مدیتیشن #آگاهی #خودشناسی", ریکی: "#ریکی #شفا #انرژی", کتاب: "#کتابخوانی #معرفی_کتاب",
+    موسیقی: "#موسیقی #آهنگ", ویدیو: "#ویدیو #تماشا", فروش: "#خرید #فروشگاه", دوره: "#آموزش #دوره" };
+  window.suggestHashtags = function () {
+    const t = $("text").value;
+    const found = new Set(["#اینلایت"]);
+    for (const [k, v] of Object.entries(TAGMAP)) if (t.includes(k)) v.split(" ").forEach((x) => found.add(x));
+    const words = t.replace(/[#@]/g, " ").split(/\s+/).filter((w) => w.length > 4).slice(0, 4);
+    words.forEach((w) => found.add("#" + w.replace(/[^\p{L}\p{N}_]/gu, "")));
+    const tags = [...found].filter((x) => x.length > 1).join(" ");
+    $("assistantOut").innerHTML = `<div class="item"><b>هشتگ‌های پیشنهادی</b><div>${esc(tags)}</div>
+      <button class="ghost small" onclick="appendToPost(${JSON.stringify(tags)})">افزودن به انتهای پست</button></div>`;
+  };
+  window.appendToPost = function (t) {
+    $("text").value = $("text").value.replace(/\s+$/, "") + "\n\n" + t; charCount(); toast("اضافه شد ✅");
+  };
+  window.captionIdeas = function () {
+    const topic = ($("text").value.trim().split("\n")[0] || "این محتوا").slice(0, 60);
+    const ideas = [
+      `✨ ${topic}\n\nگاهی یک جمله، مسیر یک عمر را عوض می‌کند…\nنظر شما چیست؟ در کامنت‌ها بنویسید 👇`,
+      `🌿 ${topic}\n\nبرای کسی بفرستید که امروز به شنیدنش نیاز دارد 🤲`,
+      `📖 ${topic}\n\nذخیره کنید تا بعداً دوباره بخوانید و برای دوستانتان بفرستید.`,
+    ];
+    $("assistantOut").innerHTML = ideas.map((x, i) =>
+      `<div class="item"><b>پیشنهاد ${faNum(i + 1)}</b><div style="white-space:pre-wrap">${esc(x)}</div>
+       <button class="ghost small" onclick="setPostText(${JSON.stringify(x)})">استفاده از این کپشن</button></div>`).join("");
+  };
+  window.setPostText = function (t) { $("text").value = t; charCount(); toast("کپشن گذاشته شد ✅"); };
+  window.bestTime = function () {
+    $("assistantOut").innerHTML = `<div class="item"><b>بهترین زمان‌های انتشار (پیشنهاد عمومی مخاطب فارسی‌زبان)</b>
+      <div>🌅 ۷ تا ۹ صبح — شروع روز و ذکر صبحگاهی<br>🕐 ۱۳ تا ۱۴ — استراحت ظهر<br>
+      🌙 ۲۰ تا ۲۳ — اوج حضور شبانه (بهترین برای مناجات و محتوای معنوی)</div>
+      <div class="muted">از «تقویم محتوایی» ببینید کدام روزها خالی‌اند و صف را متعادل کنید.</div></div>`;
+  };
+
+  /* ---------- theme / logout / install ---------- */
+  window.toggleTheme = function () {
+    document.body.classList.toggle("light");
+    localStorage.setItem("hub-theme", document.body.classList.contains("light") ? "light" : "dark");
+  };
+  if (localStorage.getItem("hub-theme") === "light") document.body.classList.add("light");
+  window.logout = async function () {
+    await api("/api/logout", { method: "POST", body: "{}" });
+    location.reload();
+  };
+  let installPrompt = null;
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; $("installBtn").style.display = ""; });
+  window.installApp = async function () { if (installPrompt) { installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null; } };
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+
+  document.addEventListener("DOMContentLoaded", () => {
+    const t = $("text"); if (t) t.addEventListener("input", charCount);
+  });
+})();
