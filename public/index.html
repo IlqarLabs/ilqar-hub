@@ -309,6 +309,28 @@
   </div>
 
   <div class="card">
+    <h2>🌐 اتصال وب اینستاگرام (بدون فیسبوک — مثل نوین‌هاب)</h2>
+    <p class="muted">با نشست ورود خود اینستاگرام وصل می‌شوید؛ پیج فیسبوک و اپ متا لازم نیست.
+    روش گرفتن نشست: در مرورگر کامپیوتر وارد <span dir="ltr">instagram.com</span> شوید ← کلید <span dir="ltr">F12</span> ← بخش
+    <span dir="ltr">Application ← Cookies ← instagram.com</span> ← مقدار <span dir="ltr">sessionid</span> را کپی و اینجا بگذارید.
+    پنل خودش نام حساب را پیدا و وصل می‌کند. برای چند حساب، برای هر حساب همین کار را تکرار کنید.</p>
+    <p class="muted">⚠️ این روش رسمی متا نیست؛ اینستاگرام گاهی نشست را می‌بندد یا تأیید امنیتی می‌خواهد. آن وقت دوباره وارد اینستاگرام شوید و sessionid تازه بگیرید. نشست مثل رمز حساب است؛ فقط داخل پنل خودتان واردش کنید.</p>
+    <div class="grid">
+      <div><label>نام کاربری اینستاگرام</label><input id="igWebUser" dir="ltr" style="text-align:left" placeholder="lifelight_healing"></div>
+      <div><label>رمز اینستاگرام</label><input id="igWebPass" type="password" dir="ltr" style="text-align:left"></div>
+      <div><label>کد تأیید دومرحله‌ای (اگر خواست)</label><input id="igWebCode" dir="ltr" style="text-align:left" inputmode="numeric"></div>
+    </div>
+    <div class="row" style="margin:10px 0"><button onclick="loginIgWeb()">ورود و اتصال با نام کاربری و رمز</button></div>
+    <p class="muted">یا با sessionid:</p>
+    <label>sessionid اینستاگرام</label>
+    <input id="igSession" type="password" dir="ltr" style="text-align:left" placeholder="123456789%3A…">
+    <div class="row" style="margin-top:10px"><button onclick="connectIgWeb()">🌐 اتصال با وب اینستاگرام</button></div>
+    <p class="muted" id="igWebMsg"></p>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="igPollWeb" style="width:auto"> کامنت هوشمند: بررسی خودکار کامنت‌ها هر دقیقه</label>
+    <div class="row" style="margin-top:8px"><button class="ghost" onclick="saveIgPoll()">ذخیره</button></div>
+  </div>
+
+  <div class="card">
     <h2>🔌 اتصال متا (اینستاگرام + فیسبوک)</h2>
     <p class="muted">۱) حساب اینستاگرام باید <b>بیزینسی/کریتور</b> و به یک <b>پیج فیسبوک</b> وصل باشد.
     ۲) در <span dir="ltr">developers.facebook.com</span> یک اپ بسازید و توکن بلندمدت با دسترسی‌های

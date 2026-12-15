@@ -386,14 +386,14 @@
           <b dir="ltr">@${escH(c.username || "")}</b> ${escH(c.text)}
           <div class="row" style="margin-top:6px">
             <input id="cr-${c.id}" placeholder="پاسخ…" style="flex:1">
-            <button class="small" onclick="replyComment('${c.id}')">پاسخ</button>
+            <button class="small" onclick="replyComment('${c.id}', '${post.id}')">پاسخ</button>
             <button class="ghost small" onclick="hideComment('${c.id}', ${c.hidden ? "false" : "true"})">${c.hidden ? "نمایش" : "مخفی"}</button>
           </div></div>`).join("") || "<p class='muted'>کامنتی نیست</p>"}
       </div>`).join("") || "<p class='muted'>پستی پیدا نشد</p>";
   };
-  window.replyComment = async function (id) {
+  window.replyComment = async function (id, mediaId) {
     const message = $("cr-" + id).value.trim(); if (!message) return;
-    const r = await api("/api/instagram/comment-reply" + igAcct(), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ comment_id: id, message }) });
+    const r = await api("/api/instagram/comment-reply" + igAcct(), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ comment_id: id, message, media_id: mediaId }) });
     toast(r.ok ? "پاسخ ثبت شد ✅" : "❌ " + r.error); if (r.ok) loadIgComments();
   };
   window.hideComment = async function (id, hide) {
@@ -517,5 +517,35 @@
   window.deleteMedia = async function (id) {
     if (!confirm("این فایل حذف شود؟")) return;
     await api("/api/media?id=" + encodeURIComponent(id), { method: "DELETE" }); loadMedia();
+  };
+
+  window.connectIgWeb = async function () {
+    const sessionid = $("igSession").value.trim();
+    if (!sessionid) { $("igWebMsg").textContent = "sessionid را وارد کنید"; return; }
+    $("igWebMsg").textContent = "در حال بررسی نشست و اتصال…";
+    const r = await api("/api/instagram/web-connect", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sessionid }) });
+    $("igWebMsg").textContent = r.ok ? `✅ وصل شد: @${r.username}` : "❌ " + r.error;
+    if (r.ok) { $("igSession").value = ""; loadIg(); if (window.loadChannels) loadChannels(); }
+  };
+  window.saveIgPoll = async function () {
+    const r = await api("/api/meta/settings", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ig_poll: $("igPollWeb").checked }) });
+    toast(r.ok ? "ذخیره شد ✅" : "❌ " + r.error);
+  };
+
+  window.loginIgWeb = async function () {
+    const username = $("igWebUser").value.trim();
+    const password = $("igWebPass").value;
+    const code = $("igWebCode").value.trim();
+    if (!username || (!password && !code)) { $("igWebMsg").textContent = "نام کاربری و رمز را وارد کنید"; return; }
+    $("igWebMsg").textContent = "در حال ورود به اینستاگرام…";
+    const r = await api("/api/instagram/web-login", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ username, password, code: code || undefined, identifier: window._ig2fa || undefined }) });
+    if (r.need_code) {
+      window._ig2fa = r.identifier;
+      $("igWebMsg").textContent = "📩 کد تأیید دومرحله‌ای را در کادر کد وارد و دوباره دکمه را بزنید.";
+      return;
+    }
+    $("igWebMsg").textContent = r.ok ? `✅ وصل شد: @${r.username}` : "❌ " + r.error;
+    if (r.ok) { $("igWebPass").value = ""; $("igWebCode").value = ""; window._ig2fa = null; loadIg(); if (window.loadChannels) loadChannels(); }
   };
 })();

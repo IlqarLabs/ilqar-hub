@@ -16,6 +16,7 @@ import { canonicalAudioName, compressionPlan, eitaaAudioName, parseId3, rebuildI
 import { downloadTelegramFile, downloadTimeoutMs, isOversizeForTelegramDownload, normalizeChannelPost, type NormalizedPost, type PendingEntry, type TelegramUpdate } from "./lib/smart";
 import { deletePlatformMessage, discoverRubikaChannels, editPlatformMessage, editTelegramButtons, isRubikaGuid, saveRubikaAddress, sendMediaGroup, sendToPlatform, testConnection, type MediaKind, type Platform, type SendInput } from "./lib/platforms";
 import * as meta from "./lib/meta";
+import * as igweb from "./lib/igweb";
 
 export interface Env {
   DB: D1Database;
@@ -523,21 +524,30 @@ async function runScheduledAndRetries(env: Env, userId: string): Promise<void> {
    Triggers: dm_keyword, comment_keyword, welcome (first DM), story_reply.
    Actions: reply (text / buttons / image), form (ask phone, capture lead),
    showcase (button menu), comment_reply + DM, follow gate, reminder. */
-async function igChannel(env: Env, userId: string, channelId?: string): Promise<{ token: string; igId: string; channelId: string } | null> {
+async function igChannel(env: Env, userId: string, channelId?: string): Promise<{ token: string; igId: string; channelId: string; web?: boolean; username?: string } | null> {
   const ch: any = channelId
     ? await env.DB.prepare("SELECT id, address FROM channels WHERE user_id=? AND platform='instagram' AND id=?").bind(userId, channelId).first()
     : await env.DB.prepare("SELECT id, address FROM channels WHERE user_id=? AND platform='instagram' AND enabled=1 ORDER BY created_at LIMIT 1").bind(userId).first();
   if (!ch?.address) return null;
   const token = await getToken(env, userId, "instagram", ch.id);
   if (!token) return null;
-  return { token, igId: String(ch.address), channelId: ch.id };
+  const addr = String(ch.address);
+  if (addr.startsWith("web:")) {
+    const [, username, userid] = addr.split(":");
+    return { token, igId: userid ?? "", channelId: ch.id, web: true, username };
+  }
+  return { token, igId: addr, channelId: ch.id };
 }
-async function igChannels(env: Env, userId: string): Promise<{ token: string; igId: string; channelId: string }[]> {
+async function igChannels(env: Env, userId: string): Promise<{ token: string; igId: string; channelId: string; web?: boolean; username?: string }[]> {
   const { results } = await env.DB.prepare("SELECT id, address FROM channels WHERE user_id=? AND platform='instagram' AND enabled=1 ORDER BY created_at").bind(userId).all();
   const out = [];
   for (const ch of (results ?? []) as any[]) {
     const token = await getToken(env, userId, "instagram", ch.id);
-    if (token && ch.address) out.push({ token, igId: String(ch.address), channelId: ch.id });
+    if (token && ch.address) {
+      const addr = String(ch.address);
+      if (addr.startsWith("web:")) { const [, username, userid] = addr.split(":"); out.push({ token, igId: userid ?? "", channelId: ch.id, web: true, username }); }
+      else out.push({ token, igId: addr, channelId: ch.id });
+    }
   }
   return out;
 }
@@ -551,13 +561,14 @@ function flowMatches(flow: any, text: string): boolean {
 }
 async function executeFlow(env: Env, userId: string, flow: any, ctx: {
   igUserId: string; username?: string; commentId?: string; triggerText?: string;
-  ig?: { token: string; igId: string; channelId: string };
+  ig?: { token: string; igId: string; channelId: string; web?: boolean; username?: string };
+  mediaId?: string;
 }): Promise<void> {
   const ig = ctx.ig ?? (await igChannel(env, userId));
   if (!ig) return;
   await env.DB.prepare("UPDATE automation_flows SET hits=hits+1 WHERE id=?").bind(flow.id).run();
   // Follow gate: gated content only for followers.
-  if (flow.follow_gate && ctx.igUserId) {
+  if (flow.follow_gate && ctx.igUserId && !ig.web) {
     const follows = await meta.instagramFollowsUs(ig.token, ctx.igUserId);
     if (follows === false) {
       const recipient: Record<string,string> = ctx.commentId ? { comment_id: ctx.commentId } : { id: ctx.igUserId };
@@ -569,6 +580,23 @@ async function executeFlow(env: Env, userId: string, flow: any, ctx: {
   const recipient: Record<string, string> = ctx.commentId && flow.action !== "comment_reply"
     ? { comment_id: ctx.commentId } : { id: ctx.igUserId };
   try {
+    if (ig.web) {
+      // Web session route: DM is plain text (buttons become a link line).
+      const text = [flow.response_text, flow.response_url].filter(Boolean).join("\n");
+      if (flow.action === "comment_reply" && ctx.commentId && ctx.mediaId) {
+        await igweb.igWebReplyComment(ig.token, ctx.mediaId, ctx.commentId, flow.response_text);
+      } else if (flow.action === "form") {
+        await igweb.igWebSendDM(ig.token, ctx.igUserId, flow.response_text || "شماره موبایلتان را بفرستید تا کارشناس ما تماس بگیرد 📱");
+        await env.DB.prepare(`INSERT INTO conversation_state (user_id, ig_user_id, state, flow_id, updated_at) VALUES (?,?, 'awaiting_phone', ?, ?)
+          ON CONFLICT(user_id, ig_user_id) DO UPDATE SET state='awaiting_phone', flow_id=excluded.flow_id, updated_at=excluded.updated_at`)
+          .bind(userId, ctx.igUserId, flow.id, Date.now()).run();
+      } else if (text && ctx.igUserId) {
+        await igweb.igWebSendDM(ig.token, ctx.igUserId, text);
+        if (flow.action === "comment_and_dm" && ctx.commentId && ctx.mediaId) {
+          await igweb.igWebReplyComment(ig.token, ctx.mediaId, ctx.commentId, "دایرکتتان را چک کنید 📩").catch(() => {});
+        }
+      }
+    } else {
     if (flow.action === "comment_reply" && ctx.commentId) {
       await meta.instagramReplyComment(ig.token, ctx.commentId, flow.response_text);
     } else if (flow.action === "form") {
@@ -587,6 +615,7 @@ async function executeFlow(env: Env, userId: string, flow: any, ctx: {
     }
     if (flow.action === "comment_and_dm" && ctx.commentId) {
       await meta.instagramReplyComment(ig.token, ctx.commentId, "دایرکتتان را چک کنید 📩").catch(() => {});
+    }
     }
   } catch { /* permission/window errors are surfaced in inbox test, never crash cron */ }
   if (flow.reminder_hours > 0 && ctx.igUserId) {
@@ -638,7 +667,8 @@ async function handleIgMessage(env: Env, userId: string, msg: {
 }
 async function handleIgComment(env: Env, userId: string, c: {
   commentId: string; igUserId: string; username?: string; text: string;
-  ig?: { token: string; igId: string; channelId: string };
+  ig?: { token: string; igId: string; channelId: string; web?: boolean; username?: string };
+  mediaId?: string;
 }): Promise<void> {
   await ensureHubSchema(env);
   const seen: any = await env.DB.prepare("SELECT id FROM webhook_events WHERE id=?").bind("comment:" + c.commentId).first();
@@ -648,7 +678,7 @@ async function handleIgComment(env: Env, userId: string, c: {
   const { results: flows } = await env.DB.prepare(
     "SELECT * FROM automation_flows WHERE user_id=? AND enabled=1 AND trigger_type='comment_keyword' ORDER BY created_at").bind(userId).all();
   const flow = ((flows ?? []) as any[]).find((f) => flowMatches(f, c.text));
-  if (flow) await executeFlow(env, userId, flow, { igUserId: c.igUserId, username: c.username, commentId: c.commentId, triggerText: c.text, ig: c.ig });
+  if (flow) await executeFlow(env, userId, flow, { igUserId: c.igUserId, username: c.username, commentId: c.commentId, triggerText: c.text, ig: c.ig, mediaId: c.mediaId });
 }
 /** Cron: due reminder DMs + optional comment polling (webhook alternative). */
 async function runIgAutomationCron(env: Env, userId: string): Promise<void> {
@@ -665,12 +695,16 @@ async function runIgAutomationCron(env: Env, userId: string): Promise<void> {
   if (settings.ig_poll === "1") {
     for (const acct of allIg) {
       try {
-        const media = await meta.instagramRecentMedia(acct.token, acct.igId, 5);
-        for (const post of media) {
-          const comments = await meta.instagramComments(acct.token, post.id);
+        const media = acct.web
+          ? await igweb.igWebRecentMedia(acct.token, acct.igId)
+          : await meta.instagramRecentMedia(acct.token, acct.igId, 5);
+        for (const post of media.slice(0, 5)) {
+          const comments = acct.web
+            ? await igweb.igWebComments(acct.token, post.id)
+            : await meta.instagramComments(acct.token, post.id);
           for (const c of comments.slice(0, 20)) {
             await handleIgComment(env, userId, {
-              commentId: c.id, igUserId: c.from?.id ?? "", username: c.username, text: c.text ?? "", ig: acct,
+              commentId: c.id, igUserId: c.from?.id ?? "", username: c.username, text: c.text ?? "", ig: acct, mediaId: post.id,
             });
           }
         }
@@ -1480,20 +1514,83 @@ export default {
       }
       return json({ ok: true });
     }
+    if (path === "/api/instagram/web-connect" && req.method === "POST") {
+      if (ownerOnly) return json({ ok: false, error: "فقط مالک" }, 403);
+      const { sessionid } = await req.json() as any;
+      const sid = String(sessionid ?? "").trim();
+      if (!sid) return json({ ok: false, error: "sessionid را وارد کنید" }, 400);
+      try {
+        const profile = await igweb.igWebProfile(sid);
+        const address = `web:${profile.username}:${profile.pk}`;
+        const key = await importTokenKey(env.TOKEN_KEY);
+        const existing: any = await env.DB.prepare("SELECT id FROM channels WHERE user_id=? AND platform='instagram' AND address=?").bind(userId, address).first();
+        if (existing) {
+          await env.DB.prepare("UPDATE channels SET name=?, token_enc=?, token_hint=?, enabled=1 WHERE id=?")
+            .bind("@" + profile.username, await encryptToken(key, sid), sid.slice(-4), existing.id).run();
+        } else {
+          await env.DB.prepare(`INSERT INTO channels (id, user_id, platform, name, address, token_enc, token_hint, channel_link, created_at)
+            VALUES (?,?,?,?,?,?,?,?,?)`)
+            .bind(uid(), userId, "instagram", "@" + profile.username, address,
+              await encryptToken(key, sid), sid.slice(-4), `https://instagram.com/${profile.username}`, Date.now()).run();
+        }
+        return json({ ok: true, username: profile.username, name: profile.full_name });
+      } catch (e: any) { return json({ ok: false, error: e.message }, 400); }
+    }
+    if (path === "/api/instagram/web-login" && req.method === "POST") {
+      if (ownerOnly) return json({ ok: false, error: "فقط مالک" }, 403);
+      const { username, password, code, identifier } = await req.json() as any;
+      try {
+        let sessionid: string;
+        if (code && identifier && username) {
+          sessionid = await igweb.igWebLogin2FA(String(username), String(identifier), String(code));
+        } else {
+          if (!username || !password) return json({ ok: false, error: "نام کاربری و رمز اینستاگرام را وارد کنید" }, 400);
+          const r = await igweb.igWebLogin(String(username).trim(), String(password));
+          if ("twoFactor" in r) return json({ ok: false, need_code: true, identifier: r.identifier, error: "کد تأیید دومرحله‌ای را وارد کنید" });
+          sessionid = r.sessionid;
+        }
+        const profile = await igweb.igWebProfile(sessionid);
+        const address = `web:${profile.username}:${profile.pk}`;
+        const key = await importTokenKey(env.TOKEN_KEY);
+        const existing: any = await env.DB.prepare("SELECT id FROM channels WHERE user_id=? AND platform='instagram' AND address=?").bind(userId, address).first();
+        if (existing) {
+          await env.DB.prepare("UPDATE channels SET name=?, token_enc=?, token_hint=?, enabled=1 WHERE id=?")
+            .bind("@" + profile.username, await encryptToken(key, sessionid), sessionid.slice(-4), existing.id).run();
+        } else {
+          await env.DB.prepare(`INSERT INTO channels (id, user_id, platform, name, address, token_enc, token_hint, channel_link, created_at)
+            VALUES (?,?,?,?,?,?,?,?,?)`)
+            .bind(uid(), userId, "instagram", "@" + profile.username, address,
+              await encryptToken(key, sessionid), sessionid.slice(-4), `https://instagram.com/${profile.username}`, Date.now()).run();
+        }
+        return json({ ok: true, username: profile.username });
+      } catch (e: any) { return json({ ok: false, error: e.message }, 400); }
+    }
     if (path === "/api/instagram/insights" && req.method === "GET") {
       const ig = await igChannel(env, userId, url.searchParams.get("account") ?? undefined);
       if (!ig) return json({ ok: false, error: "اینستاگرام وصل نیست — از بخش کانال‌ها توکن و آیدی را وارد کنید" }, 400);
-      try { return json({ ok: true, ...(await meta.instagramInsights(ig.token, ig.igId)) }); }
+      try {
+        if (ig.web) {
+          const profile = await igweb.igWebProfile(ig.token);
+          return json({ ok: true, profile: {
+            username: profile.username, name: profile.full_name,
+            followers_count: profile.follower_count, media_count: profile.media_count,
+            profile_picture_url: profile.profile_pic_url,
+          }, metrics: {} });
+        }
+        return json({ ok: true, ...(await meta.instagramInsights(ig.token, ig.igId)) });
+      }
       catch (e: any) { return json({ ok: false, error: e.message }, 400); }
     }
     if (path === "/api/instagram/comments" && req.method === "GET") {
       const ig = await igChannel(env, userId, url.searchParams.get("account") ?? undefined);
       if (!ig) return json({ ok: false, error: "اینستاگرام وصل نیست" }, 400);
       try {
-        const media = await meta.instagramRecentMedia(ig.token, ig.igId, 8);
+        const media = ig.web ? await igweb.igWebRecentMedia(ig.token, ig.igId) : await meta.instagramRecentMedia(ig.token, ig.igId, 8);
         const out = [];
-        for (const post of media) {
-          const comments = await meta.instagramComments(ig.token, post.id).catch(() => []);
+        for (const post of media.slice(0, 8)) {
+          const comments = ig.web
+            ? await igweb.igWebComments(ig.token, post.id).catch(() => [])
+            : await meta.instagramComments(ig.token, post.id).catch(() => []);
           out.push({ post, comments });
         }
         return json({ ok: true, items: out });
@@ -1502,9 +1599,13 @@ export default {
     if (path === "/api/instagram/comment-reply" && req.method === "POST") {
       const ig = await igChannel(env, userId, url.searchParams.get("account") ?? undefined);
       if (!ig) return json({ ok: false, error: "اینستاگرام وصل نیست" }, 400);
-      const { comment_id, message, hide } = await req.json() as any;
+      const { comment_id, message, hide, media_id } = await req.json() as any;
       try {
-        if (typeof hide === "boolean") await meta.instagramHideComment(ig.token, String(comment_id), hide);
+        if (ig.web) {
+          if (typeof hide === "boolean") return json({ ok: false, error: "مخفی‌کردن کامنت در اتصال وب نیست" }, 400);
+          if (!media_id) return json({ ok: false, error: "شناسه پست لازم است" }, 400);
+          await igweb.igWebReplyComment(ig.token, String(media_id), String(comment_id), String(message ?? ""));
+        } else if (typeof hide === "boolean") await meta.instagramHideComment(ig.token, String(comment_id), hide);
         else await meta.instagramReplyComment(ig.token, String(comment_id), String(message ?? ""));
         return json({ ok: true });
       } catch (e: any) { return json({ ok: false, error: e.message }, 400); }
@@ -1514,6 +1615,7 @@ export default {
       if (!ig) return json({ ok: false, error: "اینستاگرام وصل نیست" }, 400);
       try {
         const convId = url.searchParams.get("id");
+        if (ig.web) return json({ ok: true, conversations: await igweb.igWebConversations(ig.token) });
         if (convId) return json({ ok: true, messages: await meta.instagramMessages(ig.token, convId) });
         return json({ ok: true, conversations: await meta.instagramConversations(ig.token, ig.igId) });
       } catch (e: any) { return json({ ok: false, error: e.message }, 400); }
@@ -1523,7 +1625,8 @@ export default {
       if (!ig) return json({ ok: false, error: "اینستاگرام وصل نیست" }, 400);
       const { ig_user_id, text } = await req.json() as any;
       try {
-        await meta.instagramSendDM(ig.token, ig.igId, { id: String(ig_user_id) }, meta.dmText(String(text ?? "")));
+        if (ig.web) await igweb.igWebSendDM(ig.token, String(ig_user_id), String(text ?? ""));
+        else await meta.instagramSendDM(ig.token, ig.igId, { id: String(ig_user_id) }, meta.dmText(String(text ?? "")));
         return json({ ok: true });
       } catch (e: any) { return json({ ok: false, error: e.message }, 400); }
     }

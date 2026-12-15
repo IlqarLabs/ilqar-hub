@@ -371,6 +371,20 @@ export async function sendMediaGroup(platform: Platform, creds: { token: string;
     const base = platform === "telegram" ? "https://api.telegram.org" : "https://tapi.bale.ai";
     return telegramStyleSendMediaGroup(base, creds.token, creds.chatId, input);
   }
+  if (platform === "instagram" && creds.chatId.startsWith("web:")) {
+    // Web route has no carousel configure here: sequential posts, caption first.
+    let firstId: string | undefined;
+    for (let i = 0; i < input.files.length; i++) {
+      const f = input.files[i];
+      const res = await sendToPlatform(platform, creds, {
+        text: i === 0 ? input.text : "", kind: f.kind as MediaKind,
+        file: { bytes: f.bytes, name: f.name, mime: f.mime }, igFormat: input.igFormat,
+      });
+      if (!res.ok) return res;
+      if (i === 0) firstId = res.externalId;
+    }
+    return { ok: true, externalId: firstId };
+  }
   if (platform === "instagram") {
     const meta = await import("./meta");
     const items = input.files.map((f, i) => ({ mediaUrl: input.mediaUrls?.[i] ?? "", kind: f.kind }))
@@ -399,6 +413,14 @@ export async function sendToPlatform(platform: Platform, creds: { token: string;
     const meta = await import("./meta");
     if (platform === "facebook") {
       return meta.facebookPublish(creds.token, creds.chatId, { mediaUrl: input.mediaUrl, kind: input.kind, caption: input.text });
+    }
+    if (creds.chatId.startsWith("web:")) {
+      // NovinHub-style web session route (no Facebook/Meta app).
+      const igweb = await import("./igweb");
+      if (!input.file) return { ok: false, error: "اینستاگرام پست متنی/صوتی ندارد — عکس یا ویدیو لازم است" };
+      return igweb.igWebPublish(creds.token, {
+        bytes: input.file.bytes, kind: input.kind, caption: input.text, format: input.igFormat,
+      });
     }
     if (!input.mediaUrl || (input.kind !== "photo" && input.kind !== "video")) {
       return { ok: false, error: "اینستاگرام پست متنی/صوتی ندارد — عکس یا ویدیو لازم است" };
@@ -518,6 +540,11 @@ export async function testConnection(platform: Platform, token: string, eitaaApi
         return { ok: false, error: "هیچ پیج فیسبوکی با این توکن پیدا نشد" };
       }
       if (platform === "instagram") {
+        if (chatId.startsWith("web:")) {
+          const igweb = await import("./igweb");
+          const profile = await igweb.igWebProfile(token);
+          return { ok: true, name: profile.username };
+        }
         const profile = await meta.instagramProfile(token, chatId);
         return { ok: true, name: profile.username };
       }
