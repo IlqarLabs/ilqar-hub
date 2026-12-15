@@ -548,4 +548,24 @@
     $("igWebMsg").textContent = r.ok ? `✅ وصل شد: @${r.username}` : "❌ " + r.error;
     if (r.ok) { $("igWebPass").value = ""; $("igWebCode").value = ""; window._ig2fa = null; loadIg(); if (window.loadChannels) loadChannels(); }
   };
+
+  window.igOAuth = async function () {
+    const r = await api("/api/instagram/oauth-url");
+    if (!r.ok) { $("igOAuthMsg").textContent = "⚠️ " + r.error + " — بخش «تنظیم یک‌باره اپ» را باز کنید."; return; }
+    location.href = r.url;
+  };
+  window.saveIgApp = async function () {
+    const r = await api("/api/instagram/app", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ app_id: $("igAppId").value.trim(), app_secret: $("igAppSecret").value.trim() }) });
+    toast(r.ok ? "اپ ذخیره شد ✅ حالا دکمه ورود با اینستاگرام را بزنید" : "❌ " + r.error);
+  };
+  (function () {
+    const el = document.getElementById("igRedirectUri");
+    if (el) el.textContent = location.origin + "/oauth/instagram/callback";
+    const q = new URLSearchParams(location.search);
+    if (q.get("ig_connected")) {
+      setTimeout(() => toast("✅ اینستاگرام وصل شد: @" + q.get("ig_connected")), 600);
+      history.replaceState({}, "", location.pathname);
+    }
+  })();
 })();

@@ -309,6 +309,26 @@
   </div>
 
   <div class="card">
+    <h2>◎ ورود با اینستاگرام (مثل نوین‌هاب)</h2>
+    <p class="muted">دکمه را بزنید، مرورگر خودتان باز می‌شود، اینستاگرام صفحه مجوزها را نشان می‌دهد، تأیید می‌کنید و حساب وصل می‌شود.
+    برای هر حساب تازه همین دکمه را دوباره بزنید. فیسبوک لازم نیست.</p>
+    <div class="row"><button onclick="igOAuth()" style="font-size:1.05em">◎ ورود با اینستاگرام</button></div>
+    <p class="muted" id="igOAuthMsg"></p>
+    <details style="margin-top:10px"><summary class="muted">تنظیم یک‌باره اپ اینستاگرام (فقط مالک پنل)</summary>
+      <p class="muted">نوین‌هاب اپ خودش را دارد؛ پنل شما هم یک بار به اپ خودش نیاز دارد:
+      در <span dir="ltr">developers.facebook.com</span> اپ بسازید، محصول <span dir="ltr">Instagram</span> را اضافه کنید،
+      در <span dir="ltr">Instagram ← API setup with Instagram login</span> آدرس برگشت زیر را ثبت کنید و شناسه و رمز اپ را اینجا بگذارید.
+      بعد از آن، اتصال هر حساب فقط با دکمه بالا و تأیید در مرورگر انجام می‌شود.</p>
+      <p dir="ltr" style="text-align:left" id="igRedirectUri"></p>
+      <div class="grid">
+        <div><label>شناسه اپ اینستاگرام (App ID)</label><input id="igAppId" dir="ltr" style="text-align:left"></div>
+        <div><label>رمز اپ اینستاگرام (App Secret)</label><input id="igAppSecret" type="password" dir="ltr" style="text-align:left"></div>
+      </div>
+      <div class="row" style="margin-top:10px"><button class="ghost" onclick="saveIgApp()">ذخیره اپ</button></div>
+    </details>
+  </div>
+
+  <div class="card">
     <h2>🌐 اتصال وب اینستاگرام (بدون فیسبوک — مثل نوین‌هاب)</h2>
     <p class="muted">با نشست ورود خود اینستاگرام وصل می‌شوید؛ پیج فیسبوک و اپ متا لازم نیست.
     روش گرفتن نشست: در مرورگر کامپیوتر وارد <span dir="ltr">instagram.com</span> شوید ← کلید <span dir="ltr">F12</span> ← بخش

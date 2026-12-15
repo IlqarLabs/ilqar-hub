@@ -371,6 +371,13 @@ export async function sendMediaGroup(platform: Platform, creds: { token: string;
     const base = platform === "telegram" ? "https://api.telegram.org" : "https://tapi.bale.ai";
     return telegramStyleSendMediaGroup(base, creds.token, creds.chatId, input);
   }
+  if (platform === "instagram" && creds.chatId.startsWith("igl:")) {
+    const iglogin = await import("./iglogin");
+    const items = input.files.map((f, i) => ({ mediaUrl: input.mediaUrls?.[i] ?? "", kind: f.kind }))
+      .filter((x) => x.mediaUrl && (x.kind === "photo" || x.kind === "video"));
+    if (items.length < 2) return { ok: false, error: "کاروسل اینستاگرام حداقل ۲ عکس/ویدیو می‌خواهد" };
+    return iglogin.igLoginCarousel(creds.token, creds.chatId.slice(4), items, input.text);
+  }
   if (platform === "instagram" && creds.chatId.startsWith("web:")) {
     // Web route has no carousel configure here: sequential posts, caption first.
     let firstId: string | undefined;
@@ -413,6 +420,15 @@ export async function sendToPlatform(platform: Platform, creds: { token: string;
     const meta = await import("./meta");
     if (platform === "facebook") {
       return meta.facebookPublish(creds.token, creds.chatId, { mediaUrl: input.mediaUrl, kind: input.kind, caption: input.text });
+    }
+    if (creds.chatId.startsWith("igl:")) {
+      const iglogin = await import("./iglogin");
+      if (!input.mediaUrl || (input.kind !== "photo" && input.kind !== "video")) {
+        return { ok: false, error: "اینستاگرام پست متنی/صوتی ندارد — عکس یا ویدیو لازم است" };
+      }
+      return iglogin.igLoginPublish(creds.token, creds.chatId.slice(4), {
+        mediaUrl: input.mediaUrl, kind: input.kind, caption: input.text, format: input.igFormat,
+      });
     }
     if (creds.chatId.startsWith("web:")) {
       // NovinHub-style web session route (no Facebook/Meta app).
@@ -540,6 +556,11 @@ export async function testConnection(platform: Platform, token: string, eitaaApi
         return { ok: false, error: "هیچ پیج فیسبوکی با این توکن پیدا نشد" };
       }
       if (platform === "instagram") {
+        if (chatId.startsWith("igl:")) {
+          const iglogin = await import("./iglogin");
+          const profile = await iglogin.igLoginProfile(token);
+          return { ok: true, name: profile.username };
+        }
         if (chatId.startsWith("web:")) {
           const igweb = await import("./igweb");
           const profile = await igweb.igWebProfile(token);
