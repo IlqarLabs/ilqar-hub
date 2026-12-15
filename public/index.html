@@ -267,6 +267,7 @@
 <section id="view-instagram" style="display:none">
   <div class="card">
     <h2>◎ اینستاگرام هوشمند</h2>
+    <label>حساب اینستاگرام</label><select id="igAccount" onchange="loadIg()"></select>
     <div id="igProfile"><p class="muted">در حال بارگذاری…</p></div>
     <div class="row" style="margin-top:10px">
       <button class="ghost" onclick="loadIg()">🔄 تازه‌سازی</button>
@@ -453,9 +454,51 @@ const CHANNEL_DEFAULTS = {
 const CHANNEL_LABELS = { telegram: "تلگرام", bale: "بله", rubika: "روبیکا", eitaa: "ایتا", instagram: "اینستاگرام", facebook: "فیسبوک" };
 const CHANNEL_TOKEN_LABELS = { telegram: "توکن ربات تلگرام", bale: "توکن ربات بله", rubika: "توکن ربات روبیکا", eitaa: "توکن ایتایار (API)", instagram: "توکن دسترسی متا (بلندمدت)", facebook: "توکن پیج فیسبوک" };
 let savedChannels = {};
+let allChannels = [];
 let savedHeaders = {};
 let savedSignatures = {};
 function esc(s) { return String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;"); }
+function accountListHtml(p) {
+  const list = allChannels.filter(c => c.platform === p);
+  if (!list.length) return '<p class="muted">هنوز حسابی وصل نشده است.</p>';
+  return '<b>حساب‌های وصل‌شده (' + list.length + ')</b>' + list.map(c => `
+    <div class="row" style="justify-content:space-between;border-top:1px solid var(--border);padding:8px 0">
+      <span>${c.enabled ? "🟢" : "⚪"} ${esc(c.name)} <span class="muted" dir="ltr">${esc(c.address)}</span>
+      ${c.token_hint ? `<span class="badge sent">توکن …${esc(c.token_hint)}</span>` : '<span class="badge">بدون توکن</span>'}</span>
+      <span class="row">
+        <button class="ghost small" onclick="toggleAccount('${c.id}', ${c.enabled ? "false" : "true"})">${c.enabled ? "خاموش" : "روشن"}</button>
+        <button class="ghost small" onclick="editAccount('${p}', '${c.id}')">ویرایش</button>
+        <button class="ghost small" onclick="deleteAccount('${c.id}')">حذف</button>
+      </span></div>`).join("") +
+    `<div class="row" style="margin-top:8px"><button class="ghost small" onclick="newAccount('${p}')">＋ افزودن حساب تازه ${CHANNEL_LABELS[p]}</button></div>`;
+}
+async function toggleAccount(id, enabled) {
+  await api("/api/channels", { method: "POST", body: JSON.stringify({ id, enabled }) });
+  loadChannels();
+}
+async function deleteAccount(id) {
+  if (!confirm("این حساب از پنل حذف شود؟")) return;
+  await api("/api/channels?id=" + encodeURIComponent(id), { method: "DELETE" });
+  loadChannels();
+}
+function editAccount(p, id) {
+  const c = allChannels.find(x => x.id === id); if (!c) return;
+  document.getElementById(`ch-${p}-name`).value = c.name || "";
+  document.getElementById(`ch-${p}-address`).value = c.address || "";
+  document.getElementById(`ch-${p}-link`).value = c.channel_link || "";
+  document.getElementById(`ch-${p}-finder`).value = c.link_finder_url || "";
+  document.getElementById(`ch-${p}-token`).value = "";
+  window["editId_" + p] = id;
+  document.getElementById(`ch-${p}-msg`).textContent = "در حال ویرایش «" + c.name + "» — بعد از تغییر ذخیره را بزنید.";
+}
+function newAccount(p) {
+  document.getElementById(`ch-${p}-name`).value = "";
+  document.getElementById(`ch-${p}-address`).value = "";
+  document.getElementById(`ch-${p}-token`).value = "";
+  window["editId_" + p] = null;
+  document.getElementById(`ch-${p}-msg`).textContent = "حساب تازه: نام، آدرس و توکن را وارد و ذخیره کنید.";
+  document.getElementById(`ch-${p}-name`).focus();
+}
 function renderChannelForms() {
   const el = document.getElementById("channels");
   el.innerHTML = PLATFORMS.map(([p]) => {
@@ -471,6 +514,7 @@ function renderChannelForms() {
     <label>امضا مخصوص این کانال (اختیاری — پایین هر پست، قبل از لینک کانال)</label><input id="ch-${p}-signature" value="${esc((savedSignatures[p]||""))}">
     <div class="row" style="margin-top:10px"><button onclick="saveChannel('${p}')">💾 ذخیره ${CHANNEL_LABELS[p]}</button><button class="ghost" onclick="testChannel('${p}')">🔌 تست اتصال</button>${p === "rubika" ? `<button class="ghost" onclick="discoverRubika()">🔍 پیدا کردن شناسه کانال</button>` : ""}</div>
     ${p === "rubika" ? `<div id="ch-rubika-candidates" style="margin-top:8px"></div>` : ""}
+    <div id="ch-${p}-accounts" style="margin-top:10px">${accountListHtml(p)}</div>
     <p class="muted" id="ch-${p}-msg"></p></div>`;
   }).join("");
 }
@@ -478,7 +522,8 @@ async function loadChannels() {
   let r = { channels: [] };
   try { r = await api("/api/channels"); } catch (e) { /* not logged in yet — forms still render with defaults */ }
   savedChannels = {};
-  (r.channels || []).forEach(c => { savedChannels[c.platform] = c; });
+  allChannels = r.channels || [];
+  allChannels.forEach(c => { if (!savedChannels[c.platform]) savedChannels[c.platform] = c; });
   renderChannelForms();
 }
 // Saves a channel form; returns {ok, error}. On success the forms are
@@ -487,10 +532,11 @@ async function doSaveChannel(platform) {
   const address = document.getElementById(`ch-${platform}-address`).value.trim();
   const token = document.getElementById(`ch-${platform}-token`).value.trim();
   if (!address) return { ok: false, error: "آدرس کانال را وارد کنید." };
-  if (!token && !savedChannels[platform]?.token_hint) return { ok: false, error: "توکن را وارد کنید — هنوز توکنی برای این کانال ثبت نشده است." };
+  if (!token && !window['editId_' + platform] && !allChannels.some(c => c.platform === platform && c.address === address && c.token_hint)) return { ok: false, error: "توکن را وارد کنید — هنوز توکنی برای این کانال ثبت نشده است." };
   let r;
   try {
     r = await api("/api/channels", { method: "POST", body: JSON.stringify({
+      id: window["editId_" + platform] || undefined,
       platform, name: document.getElementById(`ch-${platform}-name`).value.trim(),
       address, token: token || undefined,
       channel_link: document.getElementById(`ch-${platform}-link`).value.trim(),

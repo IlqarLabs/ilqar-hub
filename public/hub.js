@@ -348,9 +348,20 @@
 
   /* ---------- Instagram smart ---------- */
   const escH = (x) => String(x ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+  window.igAcct = function () { const el = $("igAccount"); return el && el.value ? "?account=" + encodeURIComponent(el.value) : ""; };
   window.loadIg = async function () {
     $("webhookUrl").textContent = location.origin + "/webhook/meta";
-    const r = await api("/api/instagram/insights");
+    try {
+      const ch = await api("/api/channels");
+      const igs = (ch.channels || []).filter((c) => c.platform === "instagram");
+      const sel = $("igAccount");
+      if (sel) {
+        const cur = sel.value;
+        sel.innerHTML = igs.map((c) => `<option value="${escH(c.id)}">${escH(c.name)} (${escH(c.address)})</option>`).join("");
+        if (cur) sel.value = cur;
+      }
+    } catch (e) {}
+    const r = await api("/api/instagram/insights" + igAcct());
     if (!r.ok) { $("igProfile").innerHTML = `<p class="muted">⚠️ ${escH(r.error)}</p>`; return; }
     const p = r.profile || {}, m = r.metrics || {};
     $("igProfile").innerHTML = `<div class="row" style="align-items:center;gap:14px">
@@ -365,7 +376,7 @@
   };
   window.loadIgComments = async function () {
     $("igBody").innerHTML = "<p class='muted'>در حال گرفتن کامنت‌ها…</p>";
-    const r = await api("/api/instagram/comments");
+    const r = await api("/api/instagram/comments" + igAcct());
     if (!r.ok) { $("igBody").innerHTML = `<p class="muted">⚠️ ${escH(r.error)}</p>`; return; }
     $("igBody").innerHTML = (r.items || []).map(({ post, comments }) => `
       <div class="card" style="margin-bottom:10px">
@@ -382,16 +393,16 @@
   };
   window.replyComment = async function (id) {
     const message = $("cr-" + id).value.trim(); if (!message) return;
-    const r = await api("/api/instagram/comment-reply", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ comment_id: id, message }) });
+    const r = await api("/api/instagram/comment-reply" + igAcct(), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ comment_id: id, message }) });
     toast(r.ok ? "پاسخ ثبت شد ✅" : "❌ " + r.error); if (r.ok) loadIgComments();
   };
   window.hideComment = async function (id, hide) {
-    const r = await api("/api/instagram/comment-reply", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ comment_id: id, hide }) });
+    const r = await api("/api/instagram/comment-reply" + igAcct(), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ comment_id: id, hide }) });
     toast(r.ok ? "انجام شد ✅" : "❌ " + r.error); if (r.ok) loadIgComments();
   };
   window.loadIgDms = async function () {
     $("igBody").innerHTML = "<p class='muted'>در حال گرفتن دایرکت‌ها…</p>";
-    const r = await api("/api/instagram/conversations");
+    const r = await api("/api/instagram/conversations" + igAcct());
     if (!r.ok) { $("igBody").innerHTML = `<p class="muted">⚠️ ${escH(r.error)}</p>`; return; }
     $("igBody").innerHTML = (r.conversations || []).map((c) => {
       const who = (c.participants?.data || []).map((x) => x.username || x.name).filter(Boolean).join("، ");
@@ -410,7 +421,7 @@
     const conv = (window._dmConvs || []).find((c) => c.id === convId);
     const other = (conv?.participants?.data || []).find((x) => x.id && x.username);
     const target = other?.id || (conv?.participants?.data || [])[0]?.id;
-    const r = await api("/api/instagram/dm", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ig_user_id: target, text }) });
+    const r = await api("/api/instagram/dm" + igAcct(), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ig_user_id: target, text }) });
     toast(r.ok ? "فرستاده شد ✅" : "❌ " + r.error);
   };
   const TRIGGER_FA = { dm_keyword: "کلمه در دایرکت", comment_keyword: "کلمه در کامنت", welcome: "خوشامد", story_reply: "پاسخ استوری" };
@@ -463,16 +474,20 @@
     $("metaMsg").textContent = "در حال پیدا کردن پیج و اینستاگرام…";
     const r = await api("/api/meta/discover", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token }) });
     if (!r.ok) { $("metaMsg").textContent = "❌ " + r.error; return; }
-    const acc = (r.accounts || []).find((a) => a.instagram) || (r.accounts || [])[0];
-    if (!acc) { $("metaMsg").textContent = "❌ پیجی با این توکن پیدا نشد"; return; }
-    const c = await api("/api/meta/connect", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({
-      token, page_id: acc.pageId, page_name: acc.pageName, page_token: acc.pageToken,
-      instagram_id: acc.instagram?.id, instagram_name: acc.instagram?.username,
-    }) });
-    $("metaMsg").textContent = c.ok
-      ? `✅ وصل شد — پیج: ${acc.pageName}${acc.instagram ? " — اینستاگرام: @" + acc.instagram.username : " (اینستاگرام به این پیج وصل نیست)"}`
-      : "❌ " + c.error;
-    if (c.ok) { loadIg(); if (window.loadChannels) loadChannels(); }
+    const accounts = r.accounts || [];
+    if (!accounts.length) { $("metaMsg").textContent = "❌ پیجی با این توکن پیدا نشد"; return; }
+    const connected = [];
+    for (const acc of accounts) {
+      const c = await api("/api/meta/connect", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({
+        token, page_id: acc.pageId, page_name: acc.pageName, page_token: acc.pageToken,
+        instagram_id: acc.instagram?.id, instagram_name: acc.instagram?.username,
+      }) });
+      if (c.ok) connected.push(acc.pageName + (acc.instagram ? " ← @" + acc.instagram.username : ""));
+    }
+    $("metaMsg").textContent = connected.length
+      ? `✅ ${connected.length} حساب وصل شد: ` + connected.join(" | ")
+      : "❌ اتصال ناموفق بود";
+    if (connected.length) { loadIg(); if (window.loadChannels) loadChannels(); }
   };
   window.saveMetaSettings = async function () {
     const r = await api("/api/meta/settings", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({

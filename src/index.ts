@@ -61,8 +61,10 @@ async function getChannels(env: Env, userId: string, hideTokens = false) {
   return rows;
 }
 
-async function getToken(env: Env, userId: string, platform: Platform): Promise<string | null> {
-  const row: any = await env.DB.prepare("SELECT token_enc FROM channels WHERE user_id = ? AND platform = ?").bind(userId, platform).first();
+async function getToken(env: Env, userId: string, platform: Platform, channelId?: string): Promise<string | null> {
+  const row: any = channelId
+    ? await env.DB.prepare("SELECT token_enc FROM channels WHERE user_id = ? AND id = ?").bind(userId, channelId).first()
+    : await env.DB.prepare("SELECT token_enc FROM channels WHERE user_id = ? AND platform = ? ORDER BY created_at LIMIT 1").bind(userId, platform).first();
   if (!row?.token_enc) return null;
   return decryptToken(await importTokenKey(env.TOKEN_KEY), row.token_enc);
 }
@@ -181,6 +183,23 @@ async function ensureHubSchema(env: Env): Promise<void> {
     ["media_keys", "ALTER TABLE posts ADD COLUMN media_keys TEXT NOT NULL DEFAULT '[]'"],
   ];
   for (const [name, sql] of adds) if (!cols.has(name)) await env.DB.prepare(sql).run();
+  // Multi-account: drop UNIQUE(user_id, platform) so several accounts per
+  // platform can be connected (NovinHub-style multi-page).
+  try {
+    const tbl: any = await env.DB.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='channels'").first();
+    if (tbl?.sql && /UNIQUE\(user_id,\s*platform\)/.test(tbl.sql)) {
+      await env.DB.batch([
+        env.DB.prepare(`CREATE TABLE channels_multi (
+          id TEXT PRIMARY KEY, user_id TEXT NOT NULL, platform TEXT NOT NULL,
+          name TEXT NOT NULL, address TEXT NOT NULL, token_enc TEXT, token_hint TEXT,
+          link_finder_url TEXT, channel_link TEXT, enabled INTEGER NOT NULL DEFAULT 1,
+          created_at INTEGER NOT NULL, UNIQUE(user_id, platform, address))`),
+        env.DB.prepare("INSERT OR IGNORE INTO channels_multi SELECT id,user_id,platform,name,address,token_enc,token_hint,link_finder_url,channel_link,enabled,created_at FROM channels"),
+        env.DB.prepare("DROP TABLE channels"),
+        env.DB.prepare("ALTER TABLE channels_multi RENAME TO channels"),
+      ]);
+    }
+  } catch { /* already multi or fresh */ }
   hubSchemaReady = true;
 }
 
@@ -260,12 +279,14 @@ async function deliverAlbum(env: Env, userId: string, post: any, files: { kind: 
   const eitaaTargetMb = Math.min(targetMb, 19);
   for (const platform of PLATFORMS) {
     if (opts?.only && !opts.only.includes(platform)) continue;
-    const ch = channels.find((c: any) => c.platform === platform && c.enabled);
-    if (!ch) continue;
-    const token = await getToken(env, userId, platform);
+    const targets = channels.filter((c: any) => c.platform === platform && c.enabled);
+    for (let ti = 0; ti < targets.length; ti++) {
+    const ch = targets[ti];
+    const deliveryPlatform = ti === 0 ? platform : `${platform}:${ch.id}`;
+    const token = await getToken(env, userId, platform, ch.id);
     if (!token) {
       await env.DB.prepare("INSERT OR REPLACE INTO deliveries (id, post_id, platform, status, error, attempts, updated_at) VALUES (?,?,?,?,?,?,?)")
-        .bind(uid(), post.id, platform, "failed", "توکن وارد نشده است", 0, Date.now()).run();
+        .bind(uid(), post.id, deliveryPlatform, "failed", "توکن وارد نشده است", 0, Date.now()).run();
       continue;
     }
     // Browser-converted variants (composer albums): only Eitaa gets the
@@ -278,7 +299,7 @@ async function deliverAlbum(env: Env, userId: string, post: any, files: { kind: 
     const needsTranscode = platform === "eitaa" && useFiles.some((f) => compressionPlan(f.kind as MediaKind, f.bytes.length, eitaaTargetMb).action === "transcode_needed");
     if (needsTranscode) {
       await env.DB.prepare("INSERT OR REPLACE INTO deliveries (id, post_id, platform, status, error, attempts, updated_at) VALUES (?,?,?,?,?,?,?)")
-        .bind(uid(), post.id, platform, "failed", "یکی از فایل‌های آلبوم بزرگ است و نیاز به فشرده‌سازی دارد — از مرحلهٔ ffmpeg استفاده کنید.", 0, Date.now()).run();
+        .bind(uid(), post.id, deliveryPlatform, "failed", "یکی از فایل‌های آلبوم بزرگ است و نیاز به فشرده‌سازی دارد — از مرحلهٔ ffmpeg استفاده کنید.", 0, Date.now()).run();
       continue;
     }
     const footer = footerFor(channels, platform);
@@ -313,7 +334,8 @@ async function deliverAlbum(env: Env, userId: string, post: any, files: { kind: 
       if (!r.ok) { ok = false; error = r.error; }
     }
     await env.DB.prepare("INSERT OR REPLACE INTO deliveries (id, post_id, platform, status, external_id, error, attempts, updated_at) VALUES (?,?,?,?,?,?,?,?)")
-      .bind(uid(), post.id, platform, ok ? "sent" : "failed", externalId ?? null, error ?? null, 1, Date.now()).run();
+      .bind(uid(), post.id, deliveryPlatform, ok ? "sent" : "failed", externalId ?? null, error ?? null, 1, Date.now()).run();
+  }
   }
 }
 
@@ -349,12 +371,14 @@ async function deliver(env: Env, userId: string, post: any, files: { kind: strin
   }
   for (const platform of PLATFORMS) {
     if (only && !only.includes(platform)) continue;
-    const ch = channels.find((c: any) => c.platform === platform && c.enabled);
-    if (!ch) continue;
-    const token = await getToken(env, userId, platform);
+    const targets = channels.filter((c: any) => c.platform === platform && c.enabled);
+    for (let ti = 0; ti < targets.length; ti++) {
+    const ch = targets[ti];
+    const deliveryPlatform = ti === 0 ? platform : `${platform}:${ch.id}`;
+    const token = await getToken(env, userId, platform, ch.id);
     if (!token) {
       await env.DB.prepare("INSERT OR REPLACE INTO deliveries (id, post_id, platform, status, error, attempts, updated_at) VALUES (?,?,?,?,?,?,?)")
-        .bind(uid(), post.id, platform, "failed", "توکن وارد نشده است", 0, Date.now()).run();
+        .bind(uid(), post.id, deliveryPlatform, "failed", "توکن وارد نشده است", 0, Date.now()).run();
       continue;
     }
     const footer = footerFor(channels, platform);
@@ -387,7 +411,7 @@ async function deliver(env: Env, userId: string, post: any, files: { kind: strin
     });
     if (platform === "instagram" && kind !== "photo" && kind !== "video") {
       await env.DB.prepare("INSERT OR REPLACE INTO deliveries (id, post_id, platform, status, error, attempts, updated_at) VALUES (?,?,?,?,?,?,?)")
-        .bind(uid(), post.id, platform, "skipped", "اینستاگرام پست متنی/صوتی ندارد — این پست آنجا منتشر نشد", 0, Date.now()).run();
+        .bind(uid(), post.id, deliveryPlatform, "skipped", "اینستاگرام پست متنی/صوتی ندارد — این پست آنجا منتشر نشد", 0, Date.now()).run();
       continue;
     }
     const input: SendInput = {
@@ -403,7 +427,7 @@ async function deliver(env: Env, userId: string, post: any, files: { kind: strin
     // not on the original — a browser-converted file passes this check.
     if (sendFile && platform === "eitaa" && compressionPlan(kind, sendFile.bytes.length, eitaaTargetMb).action === "transcode_needed") {
       await env.DB.prepare("INSERT OR REPLACE INTO deliveries (id, post_id, platform, status, error, attempts, updated_at) VALUES (?,?,?,?,?,?,?)")
-        .bind(uid(), post.id, platform, "failed", `فایل بزرگ است و نیاز به فشرده‌سازی دارد (${(sendFile.bytes.length / 1048576).toFixed(1)} مگابایت) — از مرحلهٔ ffmpeg استفاده کنید.`, 0, Date.now()).run();
+        .bind(uid(), post.id, deliveryPlatform, "failed", `فایل بزرگ است و نیاز به فشرده‌سازی دارد (${(sendFile.bytes.length / 1048576).toFixed(1)} مگابایت) — از مرحلهٔ ffmpeg استفاده کنید.`, 0, Date.now()).run();
       continue;
     }
     const res = await sendToPlatform(platform, { token, chatId: String(ch.address), eitaaApiUrl: env.EITAAYAR_API_URL }, input);
@@ -418,7 +442,8 @@ async function deliver(env: Env, userId: string, post: any, files: { kind: strin
       if (!follow.ok) { finalOk = false; finalError = follow.error; }
     }
     await env.DB.prepare("INSERT OR REPLACE INTO deliveries (id, post_id, platform, status, external_id, error, attempts, updated_at) VALUES (?,?,?,?,?,?,?,?)")
-      .bind(uid(), post.id, platform, finalOk ? "sent" : "failed", res.externalId ?? null, finalError ?? null, 1, Date.now()).run();
+      .bind(uid(), post.id, deliveryPlatform, finalOk ? "sent" : "failed", res.externalId ?? null, finalError ?? null, 1, Date.now()).run();
+  }
   }
 }
 
@@ -498,12 +523,23 @@ async function runScheduledAndRetries(env: Env, userId: string): Promise<void> {
    Triggers: dm_keyword, comment_keyword, welcome (first DM), story_reply.
    Actions: reply (text / buttons / image), form (ask phone, capture lead),
    showcase (button menu), comment_reply + DM, follow gate, reminder. */
-async function igChannel(env: Env, userId: string): Promise<{ token: string; igId: string } | null> {
-  const ch: any = await env.DB.prepare("SELECT address FROM channels WHERE user_id=? AND platform='instagram' AND enabled=1").bind(userId).first();
+async function igChannel(env: Env, userId: string, channelId?: string): Promise<{ token: string; igId: string; channelId: string } | null> {
+  const ch: any = channelId
+    ? await env.DB.prepare("SELECT id, address FROM channels WHERE user_id=? AND platform='instagram' AND id=?").bind(userId, channelId).first()
+    : await env.DB.prepare("SELECT id, address FROM channels WHERE user_id=? AND platform='instagram' AND enabled=1 ORDER BY created_at LIMIT 1").bind(userId).first();
   if (!ch?.address) return null;
-  const token = await getToken(env, userId, "instagram");
+  const token = await getToken(env, userId, "instagram", ch.id);
   if (!token) return null;
-  return { token, igId: String(ch.address) };
+  return { token, igId: String(ch.address), channelId: ch.id };
+}
+async function igChannels(env: Env, userId: string): Promise<{ token: string; igId: string; channelId: string }[]> {
+  const { results } = await env.DB.prepare("SELECT id, address FROM channels WHERE user_id=? AND platform='instagram' AND enabled=1 ORDER BY created_at").bind(userId).all();
+  const out = [];
+  for (const ch of (results ?? []) as any[]) {
+    const token = await getToken(env, userId, "instagram", ch.id);
+    if (token && ch.address) out.push({ token, igId: String(ch.address), channelId: ch.id });
+  }
+  return out;
 }
 function flowMatches(flow: any, text: string): boolean {
   const kw = String(flow.keyword ?? "").trim().toLowerCase();
@@ -515,8 +551,9 @@ function flowMatches(flow: any, text: string): boolean {
 }
 async function executeFlow(env: Env, userId: string, flow: any, ctx: {
   igUserId: string; username?: string; commentId?: string; triggerText?: string;
+  ig?: { token: string; igId: string; channelId: string };
 }): Promise<void> {
-  const ig = await igChannel(env, userId);
+  const ig = ctx.ig ?? (await igChannel(env, userId));
   if (!ig) return;
   await env.DB.prepare("UPDATE automation_flows SET hits=hits+1 WHERE id=?").bind(flow.id).run();
   // Follow gate: gated content only for followers.
@@ -560,6 +597,7 @@ async function executeFlow(env: Env, userId: string, flow: any, ctx: {
 }
 async function handleIgMessage(env: Env, userId: string, msg: {
   igUserId: string; username?: string; text: string; eventId: string; isStoryReply?: boolean;
+  ig?: { token: string; igId: string; channelId: string };
 }): Promise<void> {
   await ensureHubSchema(env);
   const seen: any = await env.DB.prepare("SELECT id FROM webhook_events WHERE id=?").bind(msg.eventId).first();
@@ -572,7 +610,7 @@ async function handleIgMessage(env: Env, userId: string, msg: {
     await env.DB.prepare("INSERT INTO leads (id, user_id, platform, ig_user_id, username, kind, data, created_at) VALUES (?,?,?,?, 'form', ?, ?)")
       .bind(uid(), userId, "instagram", msg.igUserId, msg.username ?? "", phone, Date.now()).run();
     await env.DB.prepare("DELETE FROM conversation_state WHERE user_id=? AND ig_user_id=?").bind(userId, msg.igUserId).run();
-    const ig = await igChannel(env, userId);
+    const ig = msg.ig ?? (await igChannel(env, userId));
     if (ig) await meta.instagramSendDM(ig.token, ig.igId, { id: msg.igUserId },
       meta.dmText("ثبت شد ✅ به‌زودی با شما تماس می‌گیریم.")).catch(() => {});
     return;
@@ -596,10 +634,11 @@ async function handleIgMessage(env: Env, userId: string, msg: {
       }
     }
   }
-  if (flow) await executeFlow(env, userId, flow, { igUserId: msg.igUserId, username: msg.username, triggerText: msg.text });
+  if (flow) await executeFlow(env, userId, flow, { igUserId: msg.igUserId, username: msg.username, triggerText: msg.text, ig: msg.ig });
 }
 async function handleIgComment(env: Env, userId: string, c: {
   commentId: string; igUserId: string; username?: string; text: string;
+  ig?: { token: string; igId: string; channelId: string };
 }): Promise<void> {
   await ensureHubSchema(env);
   const seen: any = await env.DB.prepare("SELECT id FROM webhook_events WHERE id=?").bind("comment:" + c.commentId).first();
@@ -609,12 +648,13 @@ async function handleIgComment(env: Env, userId: string, c: {
   const { results: flows } = await env.DB.prepare(
     "SELECT * FROM automation_flows WHERE user_id=? AND enabled=1 AND trigger_type='comment_keyword' ORDER BY created_at").bind(userId).all();
   const flow = ((flows ?? []) as any[]).find((f) => flowMatches(f, c.text));
-  if (flow) await executeFlow(env, userId, flow, { igUserId: c.igUserId, username: c.username, commentId: c.commentId, triggerText: c.text });
+  if (flow) await executeFlow(env, userId, flow, { igUserId: c.igUserId, username: c.username, commentId: c.commentId, triggerText: c.text, ig: c.ig });
 }
 /** Cron: due reminder DMs + optional comment polling (webhook alternative). */
 async function runIgAutomationCron(env: Env, userId: string): Promise<void> {
   const ig = await igChannel(env, userId);
   if (!ig) return;
+  const allIg = await igChannels(env, userId);
   const { results: due } = await env.DB.prepare(
     "SELECT * FROM scheduled_messages WHERE user_id=? AND sent_at IS NULL AND send_at<=? LIMIT 10").bind(userId, Date.now()).all();
   for (const m of (due ?? []) as any[]) {
@@ -623,17 +663,19 @@ async function runIgAutomationCron(env: Env, userId: string): Promise<void> {
   }
   const settings = await getSettings(env, userId);
   if (settings.ig_poll === "1") {
-    try {
-      const media = await meta.instagramRecentMedia(ig.token, ig.igId, 5);
-      for (const post of media) {
-        const comments = await meta.instagramComments(ig.token, post.id);
-        for (const c of comments.slice(0, 20)) {
-          await handleIgComment(env, userId, {
-            commentId: c.id, igUserId: c.from?.id ?? "", username: c.username, text: c.text ?? "",
-          });
+    for (const acct of allIg) {
+      try {
+        const media = await meta.instagramRecentMedia(acct.token, acct.igId, 5);
+        for (const post of media) {
+          const comments = await meta.instagramComments(acct.token, post.id);
+          for (const c of comments.slice(0, 20)) {
+            await handleIgComment(env, userId, {
+              commentId: c.id, igUserId: c.from?.id ?? "", username: c.username, text: c.text ?? "", ig: acct,
+            });
+          }
         }
-      }
-    } catch { /* polling is best-effort */ }
+      } catch { /* polling is best-effort */ }
+    }
   }
 }
 
@@ -714,14 +756,15 @@ export default {
       try { payload = await req.json(); } catch { return json({ ok: true }); }
       for (const entry of payload?.entry ?? []) {
         const igId = String(entry.id ?? "");
-        const ch: any = await env.DB.prepare("SELECT user_id FROM channels WHERE platform='instagram' AND address=?").bind(igId).first();
+        const ch: any = await env.DB.prepare("SELECT id, user_id FROM channels WHERE platform='instagram' AND address=?").bind(igId).first();
         if (!ch) continue;
+        const igCtx = await igChannel(env, ch.user_id, ch.id);
         for (const ev of entry.messaging ?? []) {
           if (ev.message?.text && !ev.message?.is_echo) {
             await handleIgMessage(env, ch.user_id, {
               igUserId: String(ev.sender?.id ?? ""), text: ev.message.text,
               eventId: "dm:" + (ev.message.mid ?? `${ev.sender?.id}:${ev.timestamp}`),
-              isStoryReply: !!ev.message.reply_to?.story,
+              isStoryReply: !!ev.message.reply_to?.story, ig: igCtx ?? undefined,
             });
           }
         }
@@ -731,7 +774,7 @@ export default {
               commentId: String(change.value.id),
               igUserId: String(change.value.from?.id ?? ""),
               username: change.value.from?.username,
-              text: change.value.text ?? "",
+              text: change.value.text ?? "", ig: igCtx ?? undefined,
             });
           }
         }
@@ -793,28 +836,46 @@ export default {
     if (path === "/api/channels" && req.method === "GET") return json({ ok: true, channels: await getChannels(env, userId, ownerOnly) });
     if (path === "/api/channels" && req.method === "POST") {
       if (ownerOnly) return json({ ok: false, error: "فقط مالک می‌تواند کانال‌ها را تغییر دهد" }, 403);
-      const { platform, name, address, token, link_finder_url, channel_link } = await req.json() as any;
+      const { id: bodyId, platform, name, address, token, link_finder_url, channel_link, enabled } = await req.json() as any;
+      if (bodyId && typeof enabled === "boolean" && !platform) {
+        await env.DB.prepare("UPDATE channels SET enabled=? WHERE id=? AND user_id=?").bind(enabled ? 1 : 0, bodyId, userId).run();
+        return json({ ok: true });
+      }
       if (!PLATFORMS.includes(platform)) return json({ ok: false, error: "پلتفرم نامعتبر" }, 400);
       const key = await importTokenKey(env.TOKEN_KEY);
-      const id = uid();
-      await env.DB.prepare(`INSERT INTO channels (id, user_id, platform, name, address, token_enc, token_hint, link_finder_url, channel_link, created_at)
-        VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id, platform) DO UPDATE SET name=excluded.name, address=excluded.address,
-        token_enc=COALESCE(excluded.token_enc, channels.token_enc), token_hint=excluded.token_hint,
-        link_finder_url=excluded.link_finder_url, channel_link=excluded.channel_link`)
-        .bind(id, userId, platform, name, address, token ? await encryptToken(key, token) : null, token ? token.slice(-4) : null, link_finder_url ?? null, channel_link ?? null, Date.now()).run();
+      const existing: any = bodyId
+        ? await env.DB.prepare("SELECT id FROM channels WHERE id=? AND user_id=?").bind(bodyId, userId).first()
+        : await env.DB.prepare("SELECT id FROM channels WHERE user_id=? AND platform=? AND address=?").bind(userId, platform, address).first();
+      if (existing) {
+        await env.DB.prepare(`UPDATE channels SET name=?, address=?,
+          token_enc=COALESCE(?, token_enc), token_hint=COALESCE(?, token_hint),
+          link_finder_url=?, channel_link=? WHERE id=? AND user_id=?`)
+          .bind(name, address, token ? await encryptToken(key, token) : null, token ? token.slice(-4) : null,
+            link_finder_url ?? null, channel_link ?? null, existing.id, userId).run();
+      } else {
+        await env.DB.prepare(`INSERT INTO channels (id, user_id, platform, name, address, token_enc, token_hint, link_finder_url, channel_link, created_at)
+          VALUES (?,?,?,?,?,?,?,?,?,?)`)
+          .bind(uid(), userId, platform, name, address, token ? await encryptToken(key, token) : null,
+            token ? token.slice(-4) : null, link_finder_url ?? null, channel_link ?? null, Date.now()).run();
+      }
+      return json({ ok: true });
+    }
+    if (path === "/api/channels" && req.method === "DELETE") {
+      if (ownerOnly) return json({ ok: false, error: "فقط مالک" }, 403);
+      await env.DB.prepare("DELETE FROM channels WHERE id=? AND user_id=?").bind(url.searchParams.get("id"), userId).run();
       return json({ ok: true });
     }
     if (path === "/api/test-connection" && req.method === "POST") {
       if (ownerOnly) return json({ ok: false, error: "فقط مالک" }, 403);
-      const { platform, token: bodyToken } = await req.json() as any;
+      const { platform, token: bodyToken, channel_id: testChannelId } = await req.json() as any;
       // A token in the request body is tested as-is (never saved); otherwise
       // fall back to the stored token. This lets "تست اتصال" work right after
       // typing a token, without a separate save first.
       const token = (typeof bodyToken === "string" && bodyToken.trim())
         ? bodyToken.trim()
-        : await getToken(env, userId, platform);
+        : await getToken(env, userId, platform, testChannelId);
       if (!token) return json({ ok: false, error: "اول توکن را وارد و «ذخیره» را بزنید، بعد «تست اتصال»" }, 400);
-      const chRow: any = await env.DB.prepare("SELECT address FROM channels WHERE user_id=? AND platform=?").bind(userId, platform).first();
+      const chRow: any = testChannelId ? await env.DB.prepare("SELECT address FROM channels WHERE user_id=? AND id=?").bind(userId, testChannelId).first() : await env.DB.prepare("SELECT address FROM channels WHERE user_id=? AND platform=? ORDER BY created_at LIMIT 1").bind(userId, platform).first();
       return json(await testConnection(platform, token, env.EITAAYAR_API_URL, chRow?.address));
     }
 
@@ -1139,7 +1200,7 @@ export default {
       const stats: Record<string, { sent: number; failed: number }> = {};
       for (const p of PLATFORMS) stats[p] = { sent: 0, failed: 0 };
       for (const r of (results ?? []) as any[]) {
-        if (stats[r.platform] && r.status !== "skipped") stats[r.platform][r.status === "sent" ? "sent" : "failed"] = r.c;
+        const bp = String(r.platform).split(":")[0]; if (stats[bp] && r.status !== "skipped") stats[bp][r.status === "sent" ? "sent" : "failed"] += r.c;
       }
       const { results: tp } = await env.DB.prepare("SELECT COUNT(*) c FROM posts WHERE user_id=?").bind(userId).all();
       return json({ ok: true, stats, totalPosts: (tp?.[0] as any)?.c ?? 0 });
@@ -1251,7 +1312,7 @@ export default {
         .bind(userId).all();
       const platforms: Record<string, { sent: number; failed: number }> = {};
       for (const p of PLATFORMS) platforms[p] = { sent: 0, failed: 0 };
-      for (const r of (perPlatform ?? []) as any[]) if (platforms[r.platform] && r.status !== "skipped") platforms[r.platform][r.status === "sent" ? "sent" : "failed"] = r.c;
+      for (const r of (perPlatform ?? []) as any[]) { const bp = String(r.platform).split(":")[0]; if (platforms[bp] && r.status !== "skipped") platforms[bp][r.status === "sent" ? "sent" : "failed"] += r.c; }
       // 14-day activity series (posts per day, Tehran-agnostic buckets)
       const series: { day: number; posts: number; sent: number; failed: number }[] = [];
       for (let i = 13; i >= 0; i--) {
@@ -1394,10 +1455,15 @@ export default {
       const b = await req.json() as any;
       const key = await importTokenKey(env.TOKEN_KEY);
       const save = async (platform: string, name: string, address: string, token: string) => {
-        await env.DB.prepare(`INSERT INTO channels (id, user_id, platform, name, address, token_enc, token_hint, created_at)
-          VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(user_id, platform) DO UPDATE SET name=excluded.name, address=excluded.address,
-          token_enc=excluded.token_enc, token_hint=excluded.token_hint`)
-          .bind(uid(), userId, platform, name, address, await encryptToken(key, token), token.slice(-4), Date.now()).run();
+        const existing: any = await env.DB.prepare("SELECT id FROM channels WHERE user_id=? AND platform=? AND address=?").bind(userId, platform, address).first();
+        if (existing) {
+          await env.DB.prepare("UPDATE channels SET name=?, token_enc=?, token_hint=?, enabled=1 WHERE id=?")
+            .bind(name, await encryptToken(key, token), token.slice(-4), existing.id).run();
+        } else {
+          await env.DB.prepare(`INSERT INTO channels (id, user_id, platform, name, address, token_enc, token_hint, created_at)
+            VALUES (?,?,?,?,?,?,?,?)`)
+            .bind(uid(), userId, platform, name, address, await encryptToken(key, token), token.slice(-4), Date.now()).run();
+        }
       };
       if (b.instagram_id && b.token) await save("instagram", b.instagram_name || "اینستاگرام", String(b.instagram_id), String(b.token));
       if (b.page_id && (b.page_token || b.token)) await save("facebook", b.page_name || "فیسبوک", String(b.page_id), String(b.page_token || b.token));
@@ -1415,13 +1481,13 @@ export default {
       return json({ ok: true });
     }
     if (path === "/api/instagram/insights" && req.method === "GET") {
-      const ig = await igChannel(env, userId);
+      const ig = await igChannel(env, userId, url.searchParams.get("account") ?? undefined);
       if (!ig) return json({ ok: false, error: "اینستاگرام وصل نیست — از بخش کانال‌ها توکن و آیدی را وارد کنید" }, 400);
       try { return json({ ok: true, ...(await meta.instagramInsights(ig.token, ig.igId)) }); }
       catch (e: any) { return json({ ok: false, error: e.message }, 400); }
     }
     if (path === "/api/instagram/comments" && req.method === "GET") {
-      const ig = await igChannel(env, userId);
+      const ig = await igChannel(env, userId, url.searchParams.get("account") ?? undefined);
       if (!ig) return json({ ok: false, error: "اینستاگرام وصل نیست" }, 400);
       try {
         const media = await meta.instagramRecentMedia(ig.token, ig.igId, 8);
@@ -1434,7 +1500,7 @@ export default {
       } catch (e: any) { return json({ ok: false, error: e.message }, 400); }
     }
     if (path === "/api/instagram/comment-reply" && req.method === "POST") {
-      const ig = await igChannel(env, userId);
+      const ig = await igChannel(env, userId, url.searchParams.get("account") ?? undefined);
       if (!ig) return json({ ok: false, error: "اینستاگرام وصل نیست" }, 400);
       const { comment_id, message, hide } = await req.json() as any;
       try {
@@ -1444,7 +1510,7 @@ export default {
       } catch (e: any) { return json({ ok: false, error: e.message }, 400); }
     }
     if (path === "/api/instagram/conversations" && req.method === "GET") {
-      const ig = await igChannel(env, userId);
+      const ig = await igChannel(env, userId, url.searchParams.get("account") ?? undefined);
       if (!ig) return json({ ok: false, error: "اینستاگرام وصل نیست" }, 400);
       try {
         const convId = url.searchParams.get("id");
@@ -1453,7 +1519,7 @@ export default {
       } catch (e: any) { return json({ ok: false, error: e.message }, 400); }
     }
     if (path === "/api/instagram/dm" && req.method === "POST") {
-      const ig = await igChannel(env, userId);
+      const ig = await igChannel(env, userId, url.searchParams.get("account") ?? undefined);
       if (!ig) return json({ ok: false, error: "اینستاگرام وصل نیست" }, 400);
       const { ig_user_id, text } = await req.json() as any;
       try {
