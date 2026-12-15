@@ -14,7 +14,7 @@
 //    from the uploaded file name + ID3 tags — see media.ts. EitaaYar is
 //    credit-based; a credit error must be surfaced, never silently swallowed.
 
-export type Platform = "telegram" | "bale" | "rubika" | "eitaa";
+export type Platform = "telegram" | "bale" | "rubika" | "eitaa" | "instagram" | "facebook";
 export type MediaKind = "text" | "photo" | "audio" | "video" | "document";
 
 export interface SendInput {
@@ -26,6 +26,8 @@ export interface SendInput {
   performer?: string; // audio artist
   duration?: number; // audio seconds
   thumb?: Uint8Array; // audio cover (Telegram/Bale thumb)
+  mediaUrl?: string; // public URL for Meta (Instagram/Facebook fetch media by URL)
+  igFormat?: string; // auto | reel | story (Instagram)
 }
 
 export interface SendResult {
@@ -223,6 +225,8 @@ export interface MediaGroupFile { kind: "photo" | "video"; bytes: Uint8Array; na
 export interface MediaGroupInput {
   text: string; // caption (already footer-deduped); only the first item carries it
   files: { kind: string; bytes: Uint8Array; name: string; mime: string }[];
+  mediaUrls?: string[]; // public URLs (Meta carousel)
+  igFormat?: string;
   buttons?: { text: string; url: string }[]; // Telegram + Bale only
 }
 
@@ -254,6 +258,13 @@ export async function editTelegramButtons(base: string, token: string, chatId: s
  *  Telegram/Bale. Returns {ok, error} — Eitaa/Rubika edits are not
  *  attempted here; the caller reports them as unsupported. */
 export async function editPlatformMessage(platform: Platform, creds: { token: string; chatId: string }, messageId: number, newText: string, kind: MediaKind): Promise<{ ok: boolean; error?: string }> {
+  if (platform === "instagram" || platform === "facebook") {
+    try {
+      const { metaGraph } = await import("./meta");
+      await metaGraph(`/${messageId}`, creds.token, { method: "POST", body: platform === "instagram" ? { caption: newText } : { message: newText } });
+      return { ok: true };
+    } catch (e: any) { return { ok: false, error: e.message }; }
+  }
   if (platform !== "telegram" && platform !== "bale") return { ok: false, error: platform === "eitaa" ? "ایتا ویرایش پیام را پشتیبانی نمی‌کند — پیام را دستی در ایتا ویرایش کنید" : "روبیکا ویرایش پیام را در این پنل پشتیبانی نمی‌کند" };
   const base = platform === "telegram" ? "https://api.telegram.org" : "https://tapi.bale.ai";
   const method = kind === "text" ? "editMessageText" : "editMessageCaption";
@@ -274,6 +285,14 @@ export async function editPlatformMessage(platform: Platform, creds: { token: st
  *  is attempted (same shape); Eitaa: honestly unsupported — no delete API. */
 export async function deletePlatformMessage(platform: Platform, creds: { token: string; chatId: string }, messageId: number): Promise<{ ok: boolean; error?: string }> {
   if (platform === "eitaa") return { ok: false, error: "ایتا حذف پیام را پشتیبانی نمی‌کند — پیام را دستی در ایتا حذف کنید" };
+  if (platform === "instagram") return { ok: false, error: "اینستاگرام حذف پست با API را اجازه نمی‌دهد — دستی در اپ حذف کنید" };
+  if (platform === "facebook") {
+    try {
+      const { metaGraph } = await import("./meta");
+      await metaGraph(`/${messageId}`, creds.token, { method: "DELETE" });
+      return { ok: true };
+    } catch (e: any) { return { ok: false, error: e.message }; }
+  }
   try {
     if (platform === "rubika") {
       const { json } = await fetchJson(`https://botapi.rubika.ir/v3/${creds.token}/deleteMessage`, {
@@ -352,7 +371,14 @@ export async function sendMediaGroup(platform: Platform, creds: { token: string;
     const base = platform === "telegram" ? "https://api.telegram.org" : "https://tapi.bale.ai";
     return telegramStyleSendMediaGroup(base, creds.token, creds.chatId, input);
   }
-  // Rubika / Eitaa (no album method), and mixed-kind groups: sequential,
+  if (platform === "instagram") {
+    const meta = await import("./meta");
+    const items = input.files.map((f, i) => ({ mediaUrl: input.mediaUrls?.[i] ?? "", kind: f.kind }))
+      .filter((x) => x.mediaUrl && (x.kind === "photo" || x.kind === "video"));
+    if (items.length < 2) return { ok: false, error: "کاروسل اینستاگرام حداقل ۲ عکس/ویدیو می‌خواهد" };
+    return meta.instagramCarousel(creds.token, creds.chatId, items, input.text);
+  }
+  // Rubika / Eitaa / Facebook (no album method here), and mixed-kind groups: sequential,
   // caption only on the first file, no extra message between files.
   let firstId: string | undefined;
   for (let i = 0; i < input.files.length; i++) {
@@ -360,6 +386,7 @@ export async function sendMediaGroup(platform: Platform, creds: { token: string;
     const res = await sendToPlatform(platform, creds, {
       text: i === 0 ? input.text : "", kind: f.kind as MediaKind,
       file: { bytes: f.bytes, name: f.name, mime: f.mime },
+      mediaUrl: input.mediaUrls?.[i], igFormat: input.igFormat,
     });
     if (!res.ok) return { ok: false, error: res.error, retryable: res.retryable };
     if (i === 0) firstId = res.externalId;
@@ -368,6 +395,18 @@ export async function sendMediaGroup(platform: Platform, creds: { token: string;
 }
 
 export async function sendToPlatform(platform: Platform, creds: { token: string; chatId: string; eitaaApiUrl?: string }, input: SendInput): Promise<SendResult> {
+  if (platform === "instagram" || platform === "facebook") {
+    const meta = await import("./meta");
+    if (platform === "facebook") {
+      return meta.facebookPublish(creds.token, creds.chatId, { mediaUrl: input.mediaUrl, kind: input.kind, caption: input.text });
+    }
+    if (!input.mediaUrl || (input.kind !== "photo" && input.kind !== "video")) {
+      return { ok: false, error: "اینستاگرام پست متنی/صوتی ندارد — عکس یا ویدیو لازم است" };
+    }
+    return meta.instagramPublish(creds.token, creds.chatId, {
+      mediaUrl: input.mediaUrl, kind: input.kind, caption: input.text, format: input.igFormat,
+    });
+  }
   switch (platform) {
     case "telegram": return telegramStyleSend("https://api.telegram.org", creds.token, creds.chatId, input);
     case "bale": return telegramStyleSend("https://tapi.bale.ai", creds.token, creds.chatId, input);
@@ -467,8 +506,24 @@ export function isRubikaGuid(s: string): boolean {
  * Rubika getMe is a real method (rubika.ir/botapi/methods: POST, no params,
  * output field `bot`) — its response is {data:{bot:{username,...}}}, so the
  * name lives under data.bot, not data.username. */
-export async function testConnection(platform: Platform, token: string, eitaaApiUrl?: string): Promise<{ ok: boolean; name?: string; error?: string }> {
+export async function testConnection(platform: Platform, token: string, eitaaApiUrl?: string, chatId?: string): Promise<{ ok: boolean; name?: string; error?: string }> {
   try {
+    if (platform === "instagram" || platform === "facebook") {
+      const meta = await import("./meta");
+      if (!chatId) {
+        const accounts = await meta.discoverMetaAccounts(token);
+        const withIg = accounts.find((a: any) => a.instagram);
+        if (platform === "instagram" && withIg) return { ok: true, name: withIg.instagram.username };
+        if (accounts.length) return { ok: true, name: accounts[0].pageName };
+        return { ok: false, error: "هیچ پیج فیسبوکی با این توکن پیدا نشد" };
+      }
+      if (platform === "instagram") {
+        const profile = await meta.instagramProfile(token, chatId);
+        return { ok: true, name: profile.username };
+      }
+      const page = await meta.metaGraph(`/${chatId}?fields=name`, token);
+      return { ok: true, name: page.name };
+    }
     if (platform === "rubika") {
       const { json } = await fetchJson(`https://botapi.rubika.ir/v3/${token}/getMe`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }, 20_000);
       const bot = json?.data?.bot ?? json?.data;

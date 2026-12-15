@@ -15,17 +15,19 @@ import { buildPlatformText, type WatchButton } from "./lib/buttons";
 import { canonicalAudioName, compressionPlan, eitaaAudioName, parseId3, rebuildId3v23, DEFAULT_TARGET_MB, MAX_UPLOAD_MB } from "./lib/media";
 import { downloadTelegramFile, downloadTimeoutMs, isOversizeForTelegramDownload, normalizeChannelPost, type NormalizedPost, type PendingEntry, type TelegramUpdate } from "./lib/smart";
 import { deletePlatformMessage, discoverRubikaChannels, editPlatformMessage, editTelegramButtons, isRubikaGuid, saveRubikaAddress, sendMediaGroup, sendToPlatform, testConnection, type MediaKind, type Platform, type SendInput } from "./lib/platforms";
+import * as meta from "./lib/meta";
 
 export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
+  MEDIA?: KVNamespace; // public media hosting for Meta + scheduled files + library
   SESSION_SECRET: string;
   TOKEN_KEY: string;
   ADMIN_EMAIL?: string;
   EITAAYAR_API_URL?: string;
 }
 
-const PLATFORMS: Platform[] = ["telegram", "bale", "rubika", "eitaa"];
+const PLATFORMS: Platform[] = ["telegram", "bale", "rubika", "eitaa", "instagram", "facebook"];
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8" } });
 const uid = () => crypto.randomUUID();
 
@@ -80,6 +82,8 @@ const DEFAULT_LINK_FINDER: Record<Platform, string> = {
   bale: "https://ble.ir/spiritual_mind1/8651059482215140053/1731314884370",
   rubika: "",
   eitaa: "",
+  instagram: "",
+  facebook: "",
 };
 
 function linkFinderFor(channels: any[], settings: Record<string, string>, platform: Platform): string {
@@ -107,6 +111,8 @@ function footerFor(channels: any[], platform: Platform): { link: string; handle:
     bale: "https://ble.ir/spiritual_mind1",
     rubika: "https://rubika.ir/spiritual_mind",
     eitaa: "https://eitaa.com/spiritual_mind1",
+    instagram: "https://instagram.com/alimoghaddam.ir",
+    facebook: "https://facebook.com/",
   };
   return { link: c?.channel_link || defaults[platform], handle: (c?.address ?? "").replace(/^@/, "") };
 }
@@ -131,6 +137,36 @@ async function ensureHubSchema(env: Env): Promise<void> {
        enabled INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL)`,
     "CREATE INDEX IF NOT EXISTS idx_library_user ON library_items(user_id, created_at DESC)",
     "CREATE INDEX IF NOT EXISTS idx_rules_user ON automation_rules(user_id, enabled)",
+    `CREATE TABLE IF NOT EXISTS automation_flows (
+       id TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL,
+       trigger_type TEXT NOT NULL, keyword TEXT NOT NULL DEFAULT '',
+       match_type TEXT NOT NULL DEFAULT 'contains', response_text TEXT NOT NULL DEFAULT '',
+       response_url TEXT NOT NULL DEFAULT '', button_title TEXT NOT NULL DEFAULT '',
+       image_url TEXT NOT NULL DEFAULT '', action TEXT NOT NULL DEFAULT 'reply',
+       follow_gate INTEGER NOT NULL DEFAULT 0, reminder_hours INTEGER NOT NULL DEFAULT 0,
+       enabled INTEGER NOT NULL DEFAULT 1, hits INTEGER NOT NULL DEFAULT 0,
+       created_at INTEGER NOT NULL)`,
+    `CREATE TABLE IF NOT EXISTS leads (
+       id TEXT PRIMARY KEY, user_id TEXT NOT NULL, platform TEXT NOT NULL DEFAULT 'instagram',
+       ig_user_id TEXT NOT NULL DEFAULT '', username TEXT NOT NULL DEFAULT '',
+       kind TEXT NOT NULL DEFAULT 'form', data TEXT NOT NULL DEFAULT '',
+       created_at INTEGER NOT NULL)`,
+    `CREATE TABLE IF NOT EXISTS webhook_events (
+       id TEXT PRIMARY KEY, user_id TEXT, kind TEXT, created_at INTEGER NOT NULL)`,
+    `CREATE TABLE IF NOT EXISTS conversation_state (
+       user_id TEXT NOT NULL, ig_user_id TEXT NOT NULL, state TEXT NOT NULL,
+       flow_id TEXT, updated_at INTEGER NOT NULL, PRIMARY KEY (user_id, ig_user_id))`,
+    `CREATE TABLE IF NOT EXISTS scheduled_messages (
+       id TEXT PRIMARY KEY, user_id TEXT NOT NULL, ig_user_id TEXT NOT NULL,
+       text TEXT NOT NULL, send_at INTEGER NOT NULL, sent_at INTEGER,
+       created_at INTEGER NOT NULL)`,
+    `CREATE TABLE IF NOT EXISTS secure_settings (
+       user_id TEXT NOT NULL, key TEXT NOT NULL, value_enc TEXT NOT NULL,
+       PRIMARY KEY (user_id, key))`,
+    `CREATE TABLE IF NOT EXISTS media_library (
+       id TEXT PRIMARY KEY, user_id TEXT NOT NULL, kv_key TEXT NOT NULL,
+       name TEXT NOT NULL, kind TEXT NOT NULL, mime TEXT NOT NULL,
+       size INTEGER NOT NULL, created_at INTEGER NOT NULL)`,
   ];
   for (const q of stmts) await env.DB.prepare(q).run();
   const { results } = await env.DB.prepare("PRAGMA table_info(posts)").all();
@@ -141,6 +177,8 @@ async function ensureHubSchema(env: Env): Promise<void> {
     ["repeat_rule", "ALTER TABLE posts ADD COLUMN repeat_rule TEXT NOT NULL DEFAULT ''"],
     ["auto_delete_at", "ALTER TABLE posts ADD COLUMN auto_delete_at INTEGER"],
     ["auto_deleted_at", "ALTER TABLE posts ADD COLUMN auto_deleted_at INTEGER"],
+    ["ig_format", "ALTER TABLE posts ADD COLUMN ig_format TEXT NOT NULL DEFAULT ''"],
+    ["media_keys", "ALTER TABLE posts ADD COLUMN media_keys TEXT NOT NULL DEFAULT '[]'"],
   ];
   for (const [name, sql] of adds) if (!cols.has(name)) await env.DB.prepare(sql).run();
   hubSchemaReady = true;
@@ -167,6 +205,43 @@ function applyAutomationRules(rules: any[], text: string): string {
     }
   }
   return out;
+}
+
+
+/* ===== Meta media hosting (KV) =====
+   Instagram/Facebook fetch media from a public URL, and scheduled file
+   posts need storage. Files live in KV under an unguessable key and are
+   served from /media/<key>. Publish copies expire in 7 days; library and
+   scheduled copies keep their own TTL. */
+const DEFAULT_BASE = "https://ilqar-hub.ilqar-labs.workers.dev";
+async function publicBase(env: Env, userId: string): Promise<string> {
+  const settings = await getSettings(env, userId);
+  return (settings.public_base_url || DEFAULT_BASE).replace(/\/$/, "");
+}
+async function storeMedia(env: Env, bytes: Uint8Array, mime: string, name: string, ttlDays = 7): Promise<string | null> {
+  if (!env.MEDIA) return null;
+  const ext = (name.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 8) || "bin";
+  const key = `${crypto.randomUUID()}.${ext}`;
+  await env.MEDIA.put(key, bytes, {
+    expirationTtl: Math.max(3600, ttlDays * 86400),
+    metadata: { mime, name },
+  });
+  return key;
+}
+async function mediaUrlFor(env: Env, userId: string, bytes: Uint8Array, mime: string, name: string): Promise<string | undefined> {
+  const key = await storeMedia(env, bytes, mime, name, 7);
+  if (!key) return undefined;
+  return `${await publicBase(env, userId)}/media/${key}`;
+}
+async function getSecureSetting(env: Env, userId: string, key: string): Promise<string> {
+  const row: any = await env.DB.prepare("SELECT value_enc FROM secure_settings WHERE user_id=? AND key=?").bind(userId, key).first();
+  if (!row?.value_enc) return "";
+  try { return await decryptToken(await importTokenKey(env.TOKEN_KEY), row.value_enc); } catch { return ""; }
+}
+async function setSecureSetting(env: Env, userId: string, key: string, value: string): Promise<void> {
+  const enc = await encryptToken(await importTokenKey(env.TOKEN_KEY), value);
+  await env.DB.prepare("INSERT INTO secure_settings (user_id, key, value_enc) VALUES (?,?,?) ON CONFLICT(user_id,key) DO UPDATE SET value_enc=excluded.value_enc")
+    .bind(userId, key, enc).run();
 }
 
 /** Deliver one album (multiple files, one caption) to all enabled targets
@@ -209,6 +284,11 @@ async function deliverAlbum(env: Env, userId: string, post: any, files: { kind: 
     const footer = footerFor(channels, platform);
     const linkFinder = linkFinderFor(channels, settings, platform);
     const platformText = (post.platform_texts as Record<string, string> | undefined)?.[platform];
+    let mediaUrls: string[] | undefined;
+    if (platform === "instagram" || platform === "facebook") {
+      mediaUrls = [];
+      for (const f of useFiles) mediaUrls.push((await mediaUrlFor(env, userId, f.bytes, f.mime, f.name)) ?? "");
+    }
     const { text, buttons } = buildPlatformText({
       platform, text: applyHeaderSignature(settings, platform, applyAutomationRules(rules, platformText ?? post.text)), footerLink: footer.link, footerHandle: footer.handle,
       linkFinderUrl: linkFinder, ownButtons: opts?.ownButtons,
@@ -221,6 +301,8 @@ async function deliverAlbum(env: Env, userId: string, post: any, files: { kind: 
       const res = await sendMediaGroup(platform, { token, chatId: String(ch.address), eitaaApiUrl: env.EITAAYAR_API_URL }, {
         text: ci === 0 ? caption : "", files: chunk,
         buttons: ci === 0 && (platform === "telegram" || platform === "bale") ? buttons : undefined,
+        mediaUrls: mediaUrls ? mediaUrls.slice(ci * 10, ci * 10 + 10) : undefined,
+        igFormat: post.ig_format || undefined,
       });
       if (!res.ok) { ok = false; error = res.error; break; }
       if (ci === 0) externalId = res.externalId;
@@ -303,9 +385,16 @@ async function deliver(env: Env, userId: string, post: any, files: { kind: strin
       platform, text: applyHeaderSignature(settings, platform, applyAutomationRules(rules, platformText ?? post.text)), footerLink: footer.link, footerHandle: footer.handle,
       linkFinderUrl: linkFinder, audioCredit, ownButtons: extra?.ownButtons,
     });
+    if (platform === "instagram" && kind !== "photo" && kind !== "video") {
+      await env.DB.prepare("INSERT OR REPLACE INTO deliveries (id, post_id, platform, status, error, attempts, updated_at) VALUES (?,?,?,?,?,?,?)")
+        .bind(uid(), post.id, platform, "skipped", "اینستاگرام پست متنی/صوتی ندارد — این پست آنجا منتشر نشد", 0, Date.now()).run();
+      continue;
+    }
     const input: SendInput = {
       text, kind, file: sendFile, buttons: buttons.length ? buttons : undefined,
-      title: meta.title, performer: meta.artist,
+      title: meta.title, performer: meta.artist, igFormat: post.ig_format || undefined,
+      mediaUrl: (platform === "instagram" || platform === "facebook") && sendFile
+        ? await mediaUrlFor(env, userId, sendFile.bytes, sendFile.mime, sendFile.name) : undefined,
     };
     // Compression policy: only Eitaa needs the ffmpeg step (see media.ts) —
     // Telegram, Bale and Rubika accept up to 50 MB, and every file reaching
@@ -352,14 +441,23 @@ async function runScheduledAndRetries(env: Env, userId: string): Promise<void> {
   for (const post of (due ?? []) as any[]) {
     await env.DB.prepare("UPDATE posts SET status='published' WHERE id=?").bind(post.id).run();
     const platformTexts = post.platform_texts ? JSON.parse(post.platform_texts) : undefined;
-    await deliver(env, userId, { ...post, platform_texts: platformTexts }, []);
+    let dueFiles: { kind: string; bytes: Uint8Array; name: string; mime: string }[] = [];
+    try {
+      const keys = JSON.parse(post.media_keys ?? "[]");
+      for (const raw of keys) {
+        const item = typeof raw === "string" ? JSON.parse(raw) : raw;
+        const bytes = env.MEDIA ? await env.MEDIA.get(item.key, "arrayBuffer") : null;
+        if (bytes) dueFiles.push({ kind: item.kind, bytes: new Uint8Array(bytes), name: item.name, mime: item.mime });
+      }
+    } catch { /* text post */ }
+    await deliver(env, userId, { ...post, platform_texts: platformTexts }, dueFiles);
     // Recurring post (daily/weekly/monthly): queue the next occurrence.
     const step = post.repeat_rule === "daily" ? 86400000 : post.repeat_rule === "weekly" ? 7 * 86400000 : post.repeat_rule === "monthly" ? 30 * 86400000 : 0;
     if (step) {
-      await env.DB.prepare(`INSERT INTO posts (id, user_id, source, text, kind, platform_texts, status, scheduled_at, tags, campaign, repeat_rule, created_at)
-        VALUES (?,?,?,?,?,?,'scheduled',?,?,?,?,?)`)
-        .bind(uid(), userId, "panel", post.text, "text", post.platform_texts ?? "{}", (post.scheduled_at ?? now) + step,
-          post.tags ?? "", post.campaign ?? "", post.repeat_rule, now).run();
+      await env.DB.prepare(`INSERT INTO posts (id, user_id, source, text, kind, platform_texts, status, scheduled_at, tags, campaign, repeat_rule, ig_format, media_keys, created_at)
+        VALUES (?,?,?,?,?,?,'scheduled',?,?,?,?,?,?,?)`)
+        .bind(uid(), userId, "panel", post.text, post.kind ?? "text", post.platform_texts ?? "{}", (post.scheduled_at ?? now) + step,
+          post.tags ?? "", post.campaign ?? "", post.repeat_rule, post.ig_format ?? "", post.media_keys ?? "[]", now).run();
     }
   }
   // Timed delete: remove the platform copies when their time comes
@@ -392,6 +490,150 @@ async function runScheduledAndRetries(env: Env, userId: string): Promise<void> {
     await deliver(env, userId, { id: f.post_id, text: f.text, kind: "text", file_name: null }, [], [f.platform as Platform]);
     // deliver() rewrites the row with attempts=1 — restore the running count.
     await env.DB.prepare("UPDATE deliveries SET attempts=?, updated_at=? WHERE post_id=? AND platform=?").bind(f.attempts + 1, now, f.post_id, f.platform).run();
+  }
+}
+
+
+/* ===== Instagram smart automation (NovinHub-style, executed for real) =====
+   Triggers: dm_keyword, comment_keyword, welcome (first DM), story_reply.
+   Actions: reply (text / buttons / image), form (ask phone, capture lead),
+   showcase (button menu), comment_reply + DM, follow gate, reminder. */
+async function igChannel(env: Env, userId: string): Promise<{ token: string; igId: string } | null> {
+  const ch: any = await env.DB.prepare("SELECT address FROM channels WHERE user_id=? AND platform='instagram' AND enabled=1").bind(userId).first();
+  if (!ch?.address) return null;
+  const token = await getToken(env, userId, "instagram");
+  if (!token) return null;
+  return { token, igId: String(ch.address) };
+}
+function flowMatches(flow: any, text: string): boolean {
+  const kw = String(flow.keyword ?? "").trim().toLowerCase();
+  if (!kw) return true;
+  const t = String(text ?? "").toLowerCase();
+  if (flow.match_type === "exact") return t.trim() === kw;
+  if (flow.match_type === "starts") return t.trim().startsWith(kw);
+  return kw.split(/[,،]/).some((k) => k.trim() && t.includes(k.trim()));
+}
+async function executeFlow(env: Env, userId: string, flow: any, ctx: {
+  igUserId: string; username?: string; commentId?: string; triggerText?: string;
+}): Promise<void> {
+  const ig = await igChannel(env, userId);
+  if (!ig) return;
+  await env.DB.prepare("UPDATE automation_flows SET hits=hits+1 WHERE id=?").bind(flow.id).run();
+  // Follow gate: gated content only for followers.
+  if (flow.follow_gate && ctx.igUserId) {
+    const follows = await meta.instagramFollowsUs(ig.token, ctx.igUserId);
+    if (follows === false) {
+      const recipient: Record<string,string> = ctx.commentId ? { comment_id: ctx.commentId } : { id: ctx.igUserId };
+      await meta.instagramSendDM(ig.token, ig.igId, recipient,
+        meta.dmText("برای دریافت این محتوا اول پیج را فالو کنید، بعد دوباره کلمه را بفرستید 🙏")).catch(() => {});
+      return;
+    }
+  }
+  const recipient: Record<string, string> = ctx.commentId && flow.action !== "comment_reply"
+    ? { comment_id: ctx.commentId } : { id: ctx.igUserId };
+  try {
+    if (flow.action === "comment_reply" && ctx.commentId) {
+      await meta.instagramReplyComment(ig.token, ctx.commentId, flow.response_text);
+    } else if (flow.action === "form") {
+      await meta.instagramSendDM(ig.token, ig.igId, recipient, meta.dmText(flow.response_text || "شماره موبایلتان را بفرستید تا کارشناس ما تماس بگیرد 📱"));
+      await env.DB.prepare(`INSERT INTO conversation_state (user_id, ig_user_id, state, flow_id, updated_at) VALUES (?,?, 'awaiting_phone', ?, ?)
+        ON CONFLICT(user_id, ig_user_id) DO UPDATE SET state='awaiting_phone', flow_id=excluded.flow_id, updated_at=excluded.updated_at`)
+        .bind(userId, ctx.igUserId, flow.id, Date.now()).run();
+    } else if (flow.response_url && flow.button_title) {
+      await meta.instagramSendDM(ig.token, ig.igId, recipient,
+        meta.dmButtons(flow.response_text || flow.name, [{ title: flow.button_title, url: flow.response_url }]));
+    } else if (flow.image_url) {
+      if (flow.response_text) await meta.instagramSendDM(ig.token, ig.igId, recipient, meta.dmText(flow.response_text));
+      await meta.instagramSendDM(ig.token, ig.igId, recipient, meta.dmImage(flow.image_url));
+    } else if (flow.response_text) {
+      await meta.instagramSendDM(ig.token, ig.igId, recipient, meta.dmText(flow.response_text));
+    }
+    if (flow.action === "comment_and_dm" && ctx.commentId) {
+      await meta.instagramReplyComment(ig.token, ctx.commentId, "دایرکتتان را چک کنید 📩").catch(() => {});
+    }
+  } catch { /* permission/window errors are surfaced in inbox test, never crash cron */ }
+  if (flow.reminder_hours > 0 && ctx.igUserId) {
+    await env.DB.prepare("INSERT INTO scheduled_messages (id, user_id, ig_user_id, text, send_at, created_at) VALUES (?,?,?,?,?,?)")
+      .bind(uid(), userId, ctx.igUserId, "سلام 🌿 پیامی که فرستاده بودید را دیدید؟ اگر سؤالی دارید همین‌جا بپرسید.",
+        Date.now() + flow.reminder_hours * 3600000, Date.now()).run();
+  }
+}
+async function handleIgMessage(env: Env, userId: string, msg: {
+  igUserId: string; username?: string; text: string; eventId: string; isStoryReply?: boolean;
+}): Promise<void> {
+  await ensureHubSchema(env);
+  const seen: any = await env.DB.prepare("SELECT id FROM webhook_events WHERE id=?").bind(msg.eventId).first();
+  if (seen) return;
+  await env.DB.prepare("INSERT OR IGNORE INTO webhook_events (id, user_id, kind, created_at) VALUES (?,?, 'dm', ?)").bind(msg.eventId, userId, Date.now()).run();
+  // Form capture: awaiting a phone number?
+  const state: any = await env.DB.prepare("SELECT * FROM conversation_state WHERE user_id=? AND ig_user_id=?").bind(userId, msg.igUserId).first();
+  const phone = msg.text.replace(/[\s-]/g, "").match(/(?:\+98|0)?9\d{9}/)?.[0];
+  if (state?.state === "awaiting_phone" && phone) {
+    await env.DB.prepare("INSERT INTO leads (id, user_id, platform, ig_user_id, username, kind, data, created_at) VALUES (?,?,?,?, 'form', ?, ?)")
+      .bind(uid(), userId, "instagram", msg.igUserId, msg.username ?? "", phone, Date.now()).run();
+    await env.DB.prepare("DELETE FROM conversation_state WHERE user_id=? AND ig_user_id=?").bind(userId, msg.igUserId).run();
+    const ig = await igChannel(env, userId);
+    if (ig) await meta.instagramSendDM(ig.token, ig.igId, { id: msg.igUserId },
+      meta.dmText("ثبت شد ✅ به‌زودی با شما تماس می‌گیریم.")).catch(() => {});
+    return;
+  }
+  const { results: flows } = await env.DB.prepare(
+    "SELECT * FROM automation_flows WHERE user_id=? AND enabled=1 ORDER BY created_at").bind(userId).all();
+  const list = (flows ?? []) as any[];
+  const trigger = msg.isStoryReply ? "story_reply" : "dm_keyword";
+  let flow = list.find((f) => f.trigger_type === trigger && flowMatches(f, msg.text));
+  if (!flow && trigger === "dm_keyword") {
+    // Welcome flow on first-ever DM from this user.
+    const prior: any = await env.DB.prepare("SELECT COUNT(*) c FROM webhook_events WHERE user_id=? AND kind='dm'").bind(userId).first();
+    const welcome = list.find((f) => f.trigger_type === "welcome");
+    if (welcome && Number(prior?.c ?? 0) <= 1) flow = welcome;
+    else if (welcome) {
+      const stateRow: any = await env.DB.prepare("SELECT state FROM conversation_state WHERE user_id=? AND ig_user_id=?").bind(userId, msg.igUserId).first();
+      if (!stateRow) {
+        flow = welcome;
+        await env.DB.prepare("INSERT OR IGNORE INTO conversation_state (user_id, ig_user_id, state, updated_at) VALUES (?,?, 'welcomed', ?)")
+          .bind(userId, msg.igUserId, Date.now()).run();
+      }
+    }
+  }
+  if (flow) await executeFlow(env, userId, flow, { igUserId: msg.igUserId, username: msg.username, triggerText: msg.text });
+}
+async function handleIgComment(env: Env, userId: string, c: {
+  commentId: string; igUserId: string; username?: string; text: string;
+}): Promise<void> {
+  await ensureHubSchema(env);
+  const seen: any = await env.DB.prepare("SELECT id FROM webhook_events WHERE id=?").bind("comment:" + c.commentId).first();
+  if (seen) return;
+  await env.DB.prepare("INSERT OR IGNORE INTO webhook_events (id, user_id, kind, created_at) VALUES (?,?, 'comment', ?)")
+    .bind("comment:" + c.commentId, userId, Date.now()).run();
+  const { results: flows } = await env.DB.prepare(
+    "SELECT * FROM automation_flows WHERE user_id=? AND enabled=1 AND trigger_type='comment_keyword' ORDER BY created_at").bind(userId).all();
+  const flow = ((flows ?? []) as any[]).find((f) => flowMatches(f, c.text));
+  if (flow) await executeFlow(env, userId, flow, { igUserId: c.igUserId, username: c.username, commentId: c.commentId, triggerText: c.text });
+}
+/** Cron: due reminder DMs + optional comment polling (webhook alternative). */
+async function runIgAutomationCron(env: Env, userId: string): Promise<void> {
+  const ig = await igChannel(env, userId);
+  if (!ig) return;
+  const { results: due } = await env.DB.prepare(
+    "SELECT * FROM scheduled_messages WHERE user_id=? AND sent_at IS NULL AND send_at<=? LIMIT 10").bind(userId, Date.now()).all();
+  for (const m of (due ?? []) as any[]) {
+    try { await meta.instagramSendDM(ig.token, ig.igId, { id: m.ig_user_id }, meta.dmText(m.text)); } catch { /* 24h window may be closed */ }
+    await env.DB.prepare("UPDATE scheduled_messages SET sent_at=? WHERE id=?").bind(Date.now(), m.id).run();
+  }
+  const settings = await getSettings(env, userId);
+  if (settings.ig_poll === "1") {
+    try {
+      const media = await meta.instagramRecentMedia(ig.token, ig.igId, 5);
+      for (const post of media) {
+        const comments = await meta.instagramComments(ig.token, post.id);
+        for (const c of comments.slice(0, 20)) {
+          await handleIgComment(env, userId, {
+            commentId: c.id, igUserId: c.from?.id ?? "", username: c.username, text: c.text ?? "",
+          });
+        }
+      }
+    } catch { /* polling is best-effort */ }
   }
 }
 
@@ -441,6 +683,61 @@ export default {
       return new Response(JSON.stringify({ ok: true, role, email: user.email }), { headers: { "content-type": "application/json", "set-cookie": `session=${cookie}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${30 * 24 * 3600}` } });
     }
 
+    // Public media hosting for Meta (unguessable KV keys).
+    if (path.startsWith("/media/") && req.method === "GET") {
+      if (!env.MEDIA) return new Response("not found", { status: 404 });
+      const key = decodeURIComponent(path.slice("/media/".length));
+      const obj = await env.MEDIA.getWithMetadata(key, "arrayBuffer");
+      if (!obj.value) return new Response("not found", { status: 404 });
+      const mime = (obj.metadata as any)?.mime ?? "application/octet-stream";
+      return new Response(obj.value, { headers: { "content-type": mime, "cache-control": "public, max-age=86400" } });
+    }
+    // Meta webhook: verification + DM/comment events.
+    if (path === "/webhook/meta" && req.method === "GET") {
+      const mode = url.searchParams.get("hub.mode");
+      const token = url.searchParams.get("hub.verify_token");
+      const challenge = url.searchParams.get("hub.challenge") ?? "";
+      if (mode === "subscribe" && token) {
+        await ensureHubSchema(env);
+        const { results } = await env.DB.prepare("SELECT user_id FROM secure_settings WHERE key='meta_verify_token'").all();
+        for (const r of (results ?? []) as any[]) {
+          if ((await getSecureSetting(env, r.user_id, "meta_verify_token")) === token) {
+            return new Response(challenge, { headers: { "content-type": "text/plain" } });
+          }
+        }
+      }
+      return new Response("forbidden", { status: 403 });
+    }
+    if (path === "/webhook/meta" && req.method === "POST") {
+      await ensureHubSchema(env);
+      let payload: any = null;
+      try { payload = await req.json(); } catch { return json({ ok: true }); }
+      for (const entry of payload?.entry ?? []) {
+        const igId = String(entry.id ?? "");
+        const ch: any = await env.DB.prepare("SELECT user_id FROM channels WHERE platform='instagram' AND address=?").bind(igId).first();
+        if (!ch) continue;
+        for (const ev of entry.messaging ?? []) {
+          if (ev.message?.text && !ev.message?.is_echo) {
+            await handleIgMessage(env, ch.user_id, {
+              igUserId: String(ev.sender?.id ?? ""), text: ev.message.text,
+              eventId: "dm:" + (ev.message.mid ?? `${ev.sender?.id}:${ev.timestamp}`),
+              isStoryReply: !!ev.message.reply_to?.story,
+            });
+          }
+        }
+        for (const change of entry.changes ?? []) {
+          if (change.field === "comments" && change.value?.id) {
+            await handleIgComment(env, ch.user_id, {
+              commentId: String(change.value.id),
+              igUserId: String(change.value.from?.id ?? ""),
+              username: change.value.from?.username,
+              text: change.value.text ?? "",
+            });
+          }
+        }
+      }
+      return json({ ok: true });
+    }
     if (path === "/api/health" && req.method === "GET") {
       return json({ ok: true, app: "ilqar-hub", version: "3.0.0" });
     }
@@ -452,6 +749,10 @@ export default {
     // Workspace scoping: an admin works inside their owner's workspace.
     const userId = workspaceOwnerId(auth);
     const ownerOnly = !isOwner(auth);
+    if (req.method === "GET" && path === "/api/me") {
+      await env.DB.prepare("INSERT INTO settings (user_id, key, value) VALUES (?,?,?) ON CONFLICT(user_id,key) DO UPDATE SET value=excluded.value")
+        .bind(userId, "public_base_url", url.origin).run();
+    }
     await ensureHubSchema(env);
 
     // --- Who am I (role for the frontend) ---
@@ -513,7 +814,8 @@ export default {
         ? bodyToken.trim()
         : await getToken(env, userId, platform);
       if (!token) return json({ ok: false, error: "اول توکن را وارد و «ذخیره» را بزنید، بعد «تست اتصال»" }, 400);
-      return json(await testConnection(platform, token, env.EITAAYAR_API_URL));
+      const chRow: any = await env.DB.prepare("SELECT address FROM channels WHERE user_id=? AND platform=?").bind(userId, platform).first();
+      return json(await testConnection(platform, token, env.EITAAYAR_API_URL, chRow?.address));
     }
 
     // --- Rubika channel-GUID auto-discovery (original panel parity:
@@ -587,7 +889,7 @@ export default {
       let only: Platform[] | undefined;
       let scheduledAt: number | null = null;
       let platformTexts: Record<string, string> = {};
-      let tags = ""; let campaign = ""; let repeatRule = ""; let autoDeleteAt: number | null = null;
+      let tags = ""; let campaign = ""; let repeatRule = ""; let autoDeleteAt: number | null = null; let igFormat = ""; let mediaKey = "";
       if (contentType.includes("multipart/form-data")) {
         let form: FormData;
         try { form = await req.formData(); }
@@ -605,6 +907,8 @@ export default {
         tags = String(form.get("tags") ?? "").slice(0, 200);
         campaign = String(form.get("campaign") ?? "").slice(0, 80);
         repeatRule = ["daily", "weekly", "monthly"].includes(String(form.get("repeat_rule") ?? "")) ? String(form.get("repeat_rule")) : "";
+        igFormat = ["story", "reel"].includes(String(form.get("ig_format") ?? "")) ? String(form.get("ig_format")) : "";
+        mediaKey = String(form.get("media_key") ?? "");
         const adRaw = String(form.get("auto_delete_at") ?? "");
         if (adRaw) { const n = Number(adRaw); autoDeleteAt = Number.isFinite(n) && n > Date.now() ? n : null; }
         // Files: single "file" (back-compat) or "file_0".."file_9" (albums, max 10).
@@ -659,16 +963,36 @@ export default {
         campaign = String(body.campaign ?? "").slice(0, 80);
         repeatRule = ["daily", "weekly", "monthly"].includes(String(body.repeat_rule ?? "")) ? String(body.repeat_rule) : "";
         if (body.auto_delete_at) { const n = Number(body.auto_delete_at); autoDeleteAt = Number.isFinite(n) && n > Date.now() ? n : null; }
+        igFormat = ["story", "reel"].includes(String(body.ig_format ?? "")) ? String(body.ig_format) : "";
+        mediaKey = String(body.media_key ?? "");
       }
-      if (scheduledAt && files.length > 0) return json({ ok: false, error: "پست فایل‌دار را نمی‌شود زمان‌بندی کرد — فایل در پنل ذخیره نمی‌شود؛ زمان‌بندی فقط برای متن است" }, 400);
+      if (mediaKey && files.length === 0 && env.MEDIA) {
+        const lib: any = await env.DB.prepare("SELECT * FROM media_library WHERE kv_key=? AND user_id=?").bind(mediaKey, userId).first();
+        const bytes = await env.MEDIA.get(mediaKey, "arrayBuffer");
+        if (lib && bytes) {
+          files.push({ kind: lib.kind, bytes: new Uint8Array(bytes), name: lib.name, mime: lib.mime });
+          kind = lib.kind; fileName = lib.name;
+        }
+      }
+      // Scheduled file posts: store in KV (<=25 MB each) and deliver at due time.
+      let mediaKeys: string[] = [];
+      if (scheduledAt && files.length > 0) {
+        if (!env.MEDIA) return json({ ok: false, error: "فضای ذخیره رسانه فعال نیست" }, 400);
+        for (const f of files) {
+          if (f.bytes.length > 25 * 1024 * 1024) return json({ ok: false, error: `برای زمان‌بندی، فایل «${f.name}» باید حداکثر ۲۵ مگابایت باشد` }, 400);
+          const key = await storeMedia(env, f.bytes, f.mime, f.name, 60);
+          if (!key) return json({ ok: false, error: "ذخیره فایل ناموفق بود" }, 500);
+          mediaKeys.push(JSON.stringify({ key, kind: f.kind, name: f.name, mime: f.mime }));
+        }
+      }
       const postId = uid();
       // Record sizes (original + variant) so a future failure can be
       // diagnosed from D1 alone — 2026-12-08 had to guess the variant's
       // format/size because nothing was recorded.
-      await env.DB.prepare("INSERT INTO posts (id, user_id, source, text, kind, file_name, file_size, platform_texts, status, scheduled_at, tags, campaign, repeat_rule, auto_delete_at, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
-        .bind(postId, userId, "panel", text, kind, fileName, files[0] ? files[0].bytes.length : null, JSON.stringify(platformTexts), scheduledAt ? "scheduled" : "published", scheduledAt, tags, campaign, repeatRule, autoDeleteAt, Date.now()).run();
+      await env.DB.prepare("INSERT INTO posts (id, user_id, source, text, kind, file_name, file_size, platform_texts, status, scheduled_at, tags, campaign, repeat_rule, auto_delete_at, ig_format, media_keys, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+        .bind(postId, userId, "panel", text, kind, fileName, files[0] ? files[0].bytes.length : null, JSON.stringify(platformTexts), scheduledAt ? "scheduled" : "published", scheduledAt, tags, campaign, repeatRule, autoDeleteAt, igFormat, JSON.stringify(mediaKeys), Date.now()).run();
       if (scheduledAt) return json({ ok: true, post_id: postId, scheduled: true, scheduled_at: scheduledAt, deliveries: [] });
-      await deliver(env, userId, { id: postId, text, kind, file_name: fileName, platform_texts: platformTexts }, files, only, variant, { variants: variants.length ? variants : undefined });
+      await deliver(env, userId, { id: postId, text, kind, file_name: fileName, platform_texts: platformTexts, ig_format: igFormat }, files, only, variant, { variants: variants.length ? variants : undefined });
       const { results: dels } = await env.DB.prepare("SELECT platform, status, error FROM deliveries WHERE post_id = ?").bind(postId).all();
       return json({ ok: true, post_id: postId, deliveries: dels ?? [] });
     }
@@ -815,7 +1139,7 @@ export default {
       const stats: Record<string, { sent: number; failed: number }> = {};
       for (const p of PLATFORMS) stats[p] = { sent: 0, failed: 0 };
       for (const r of (results ?? []) as any[]) {
-        if (stats[r.platform]) stats[r.platform][r.status === "sent" ? "sent" : "failed"] = r.c;
+        if (stats[r.platform] && r.status !== "skipped") stats[r.platform][r.status === "sent" ? "sent" : "failed"] = r.c;
       }
       const { results: tp } = await env.DB.prepare("SELECT COUNT(*) c FROM posts WHERE user_id=?").bind(userId).all();
       return json({ ok: true, stats, totalPosts: (tp?.[0] as any)?.c ?? 0 });
@@ -927,7 +1251,7 @@ export default {
         .bind(userId).all();
       const platforms: Record<string, { sent: number; failed: number }> = {};
       for (const p of PLATFORMS) platforms[p] = { sent: 0, failed: 0 };
-      for (const r of (perPlatform ?? []) as any[]) if (platforms[r.platform]) platforms[r.platform][r.status === "sent" ? "sent" : "failed"] = r.c;
+      for (const r of (perPlatform ?? []) as any[]) if (platforms[r.platform] && r.status !== "skipped") platforms[r.platform][r.status === "sent" ? "sent" : "failed"] = r.c;
       // 14-day activity series (posts per day, Tehran-agnostic buckets)
       const series: { day: number; posts: number; sent: number; failed: number }[] = [];
       for (let i = 13; i >= 0; i--) {
@@ -1053,6 +1377,165 @@ export default {
         "content-disposition": 'attachment; filename="ilqar-hub-export.csv"' } });
     }
 
+
+    // ===== Instagram / Meta =====
+    if (path === "/api/meta/discover" && req.method === "POST") {
+      if (ownerOnly) return json({ ok: false, error: "فقط مالک" }, 403);
+      const { token } = await req.json() as any;
+      const useToken = String(token ?? "").trim() || (await getToken(env, userId, "instagram")) || "";
+      if (!useToken) return json({ ok: false, error: "توکن متا را وارد کنید" }, 400);
+      try {
+        const accounts = await meta.discoverMetaAccounts(useToken);
+        return json({ ok: true, accounts });
+      } catch (e: any) { return json({ ok: false, error: e.message }, 400); }
+    }
+    if (path === "/api/meta/connect" && req.method === "POST") {
+      if (ownerOnly) return json({ ok: false, error: "فقط مالک" }, 403);
+      const b = await req.json() as any;
+      const key = await importTokenKey(env.TOKEN_KEY);
+      const save = async (platform: string, name: string, address: string, token: string) => {
+        await env.DB.prepare(`INSERT INTO channels (id, user_id, platform, name, address, token_enc, token_hint, created_at)
+          VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(user_id, platform) DO UPDATE SET name=excluded.name, address=excluded.address,
+          token_enc=excluded.token_enc, token_hint=excluded.token_hint`)
+          .bind(uid(), userId, platform, name, address, await encryptToken(key, token), token.slice(-4), Date.now()).run();
+      };
+      if (b.instagram_id && b.token) await save("instagram", b.instagram_name || "اینستاگرام", String(b.instagram_id), String(b.token));
+      if (b.page_id && (b.page_token || b.token)) await save("facebook", b.page_name || "فیسبوک", String(b.page_id), String(b.page_token || b.token));
+      return json({ ok: true });
+    }
+    if (path === "/api/meta/settings" && req.method === "POST") {
+      if (ownerOnly) return json({ ok: false, error: "فقط مالک" }, 403);
+      const b = await req.json() as any;
+      if (b.app_secret) await setSecureSetting(env, userId, "meta_app_secret", String(b.app_secret));
+      if (b.verify_token) await setSecureSetting(env, userId, "meta_verify_token", String(b.verify_token));
+      if (typeof b.ig_poll !== "undefined") {
+        await env.DB.prepare("INSERT INTO settings (user_id, key, value) VALUES (?,?,?) ON CONFLICT(user_id,key) DO UPDATE SET value=excluded.value")
+          .bind(userId, "ig_poll", b.ig_poll ? "1" : "0").run();
+      }
+      return json({ ok: true });
+    }
+    if (path === "/api/instagram/insights" && req.method === "GET") {
+      const ig = await igChannel(env, userId);
+      if (!ig) return json({ ok: false, error: "اینستاگرام وصل نیست — از بخش کانال‌ها توکن و آیدی را وارد کنید" }, 400);
+      try { return json({ ok: true, ...(await meta.instagramInsights(ig.token, ig.igId)) }); }
+      catch (e: any) { return json({ ok: false, error: e.message }, 400); }
+    }
+    if (path === "/api/instagram/comments" && req.method === "GET") {
+      const ig = await igChannel(env, userId);
+      if (!ig) return json({ ok: false, error: "اینستاگرام وصل نیست" }, 400);
+      try {
+        const media = await meta.instagramRecentMedia(ig.token, ig.igId, 8);
+        const out = [];
+        for (const post of media) {
+          const comments = await meta.instagramComments(ig.token, post.id).catch(() => []);
+          out.push({ post, comments });
+        }
+        return json({ ok: true, items: out });
+      } catch (e: any) { return json({ ok: false, error: e.message }, 400); }
+    }
+    if (path === "/api/instagram/comment-reply" && req.method === "POST") {
+      const ig = await igChannel(env, userId);
+      if (!ig) return json({ ok: false, error: "اینستاگرام وصل نیست" }, 400);
+      const { comment_id, message, hide } = await req.json() as any;
+      try {
+        if (typeof hide === "boolean") await meta.instagramHideComment(ig.token, String(comment_id), hide);
+        else await meta.instagramReplyComment(ig.token, String(comment_id), String(message ?? ""));
+        return json({ ok: true });
+      } catch (e: any) { return json({ ok: false, error: e.message }, 400); }
+    }
+    if (path === "/api/instagram/conversations" && req.method === "GET") {
+      const ig = await igChannel(env, userId);
+      if (!ig) return json({ ok: false, error: "اینستاگرام وصل نیست" }, 400);
+      try {
+        const convId = url.searchParams.get("id");
+        if (convId) return json({ ok: true, messages: await meta.instagramMessages(ig.token, convId) });
+        return json({ ok: true, conversations: await meta.instagramConversations(ig.token, ig.igId) });
+      } catch (e: any) { return json({ ok: false, error: e.message }, 400); }
+    }
+    if (path === "/api/instagram/dm" && req.method === "POST") {
+      const ig = await igChannel(env, userId);
+      if (!ig) return json({ ok: false, error: "اینستاگرام وصل نیست" }, 400);
+      const { ig_user_id, text } = await req.json() as any;
+      try {
+        await meta.instagramSendDM(ig.token, ig.igId, { id: String(ig_user_id) }, meta.dmText(String(text ?? "")));
+        return json({ ok: true });
+      } catch (e: any) { return json({ ok: false, error: e.message }, 400); }
+    }
+    // Automation flows (smart DM / smart comment)
+    if (path === "/api/flows" && req.method === "GET") {
+      const { results } = await env.DB.prepare("SELECT * FROM automation_flows WHERE user_id=? ORDER BY created_at DESC").bind(userId).all();
+      return json({ ok: true, flows: results ?? [] });
+    }
+    if (path === "/api/flows" && req.method === "POST") {
+      if (ownerOnly) return json({ ok: false, error: "فقط مالک" }, 403);
+      const b = await req.json() as any;
+      if (b.id && typeof b.enabled === "boolean") {
+        await env.DB.prepare("UPDATE automation_flows SET enabled=? WHERE id=? AND user_id=?").bind(b.enabled ? 1 : 0, b.id, userId).run();
+        return json({ ok: true });
+      }
+      const triggers = ["dm_keyword", "comment_keyword", "welcome", "story_reply"];
+      if (!triggers.includes(b.trigger_type)) return json({ ok: false, error: "نوع سناریو نامعتبر است" }, 400);
+      const id = uid();
+      await env.DB.prepare(`INSERT INTO automation_flows (id, user_id, name, trigger_type, keyword, match_type, response_text,
+        response_url, button_title, image_url, action, follow_gate, reminder_hours, enabled, created_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,1,?)`)
+        .bind(id, userId, String(b.name || "سناریو").slice(0, 80), b.trigger_type, String(b.keyword ?? "").slice(0, 120),
+          ["contains", "exact", "starts"].includes(b.match_type) ? b.match_type : "contains",
+          String(b.response_text ?? "").slice(0, 2000), String(b.response_url ?? "").slice(0, 500),
+          String(b.button_title ?? "").slice(0, 40), String(b.image_url ?? "").slice(0, 500),
+          ["reply", "form", "comment_reply", "comment_and_dm"].includes(b.action) ? b.action : "reply",
+          b.follow_gate ? 1 : 0, Math.min(23, Math.max(0, Number(b.reminder_hours) || 0)), Date.now()).run();
+      return json({ ok: true, id });
+    }
+    if (path === "/api/flows" && req.method === "DELETE") {
+      if (ownerOnly) return json({ ok: false, error: "فقط مالک" }, 403);
+      const id = url.searchParams.get("id");
+      await env.DB.prepare("DELETE FROM automation_flows WHERE id=? AND user_id=?").bind(id, userId).run();
+      return json({ ok: true });
+    }
+    if (path === "/api/leads" && req.method === "GET") {
+      const { results } = await env.DB.prepare("SELECT * FROM leads WHERE user_id=? ORDER BY created_at DESC LIMIT 500").bind(userId).all();
+      if (url.searchParams.get("format") === "csv") {
+        const lines = ["date,platform,username,kind,data"];
+        for (const r of (results ?? []) as any[]) {
+          lines.push([new Date(r.created_at).toISOString(), r.platform, r.username, r.kind, r.data]
+            .map((v: any) => '"' + String(v ?? "").replace(/"/g, '""') + '"').join(","));
+        }
+        return new Response("\uFEFF" + lines.join("\n"), { headers: {
+          "content-type": "text/csv; charset=utf-8",
+          "content-disposition": 'attachment; filename="ilqar-hub-leads.csv"' } });
+      }
+      return json({ ok: true, leads: results ?? [] });
+    }
+    // Media storage library (KV)
+    if (path === "/api/media" && req.method === "GET") {
+      const { results } = await env.DB.prepare("SELECT * FROM media_library WHERE user_id=? ORDER BY created_at DESC LIMIT 200").bind(userId).all();
+      const base = await publicBase(env, userId);
+      return json({ ok: true, items: ((results ?? []) as any[]).map((r) => ({ ...r, url: `${base}/media/${r.kv_key}` })) });
+    }
+    if (path === "/api/media" && req.method === "POST") {
+      if (!env.MEDIA) return json({ ok: false, error: "فضای ذخیره رسانه فعال نیست" }, 400);
+      let form: FormData;
+      try { form = await req.formData(); } catch { return json({ ok: false, error: "خواندن فایل ناموفق بود" }, 400); }
+      const f = form.get("file") as File | null;
+      if (!f || f.size === 0) return json({ ok: false, error: "فایل انتخاب نشده" }, 400);
+      if (f.size > 25 * 1024 * 1024) return json({ ok: false, error: "حداکثر حجم هر فایل در کتابخانه ۲۵ مگابایت است" }, 400);
+      const kind = f.type.startsWith("image/") ? "photo" : f.type.startsWith("video/") ? "video" : f.type.startsWith("audio/") ? "audio" : "document";
+      const key = await storeMedia(env, new Uint8Array(await f.arrayBuffer()), f.type, f.name, 3650);
+      if (!key) return json({ ok: false, error: "ذخیره ناموفق بود" }, 500);
+      const id = uid();
+      await env.DB.prepare("INSERT INTO media_library (id, user_id, kv_key, name, kind, mime, size, created_at) VALUES (?,?,?,?,?,?,?,?)")
+        .bind(id, userId, key, f.name, kind, f.type, f.size, Date.now()).run();
+      return json({ ok: true, id, kv_key: key });
+    }
+    if (path === "/api/media" && req.method === "DELETE") {
+      const id = url.searchParams.get("id");
+      const row: any = await env.DB.prepare("SELECT kv_key FROM media_library WHERE id=? AND user_id=?").bind(id, userId).first();
+      if (row && env.MEDIA) await env.MEDIA.delete(row.kv_key);
+      await env.DB.prepare("DELETE FROM media_library WHERE id=? AND user_id=?").bind(id, userId).run();
+      return json({ ok: true });
+    }
+
     return json({ ok: false, error: "یافت نشد" }, 404);
   },
 
@@ -1066,6 +1549,7 @@ export default {
       // Maintenance runs even when smart publishing is off: due scheduled
       // posts + self-audit retries of transient failures.
       try { await runScheduledAndRetries(env, userId); } catch (e) { /* never break the poll */ }
+      try { await runIgAutomationCron(env, userId); } catch (e) { /* IG automation is best-effort */ }
       const state: any = await env.DB.prepare("SELECT * FROM smart_state WHERE user_id = ?").bind(userId).first();
       if (!state) continue;
       // Master switch: when smart publishing is off, skip entirely — no

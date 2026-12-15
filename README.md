@@ -3,7 +3,7 @@
 پنل حرفه‌ای مدیریت و انتشار همزمان محتوا در **تلگرام، بله، روبیکا و ایتا** — محصول Ilqar Labs.
 این پروژه کاملاً جدا از پنل انتشار قبلی (publisher-panel) است: ورکر، دیتابیس و سکرت‌های خودش را دارد.
 
-**نسخه زنده:** https://ilqar-hub.rashidiilqar23.workers.dev
+**نسخه زنده:** https://ilqar-hub.ilqar-labs.workers.dev
 
 ## امکانات
 

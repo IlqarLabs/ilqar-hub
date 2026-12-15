@@ -22,6 +22,7 @@
   <button class="navitem" data-view="queue" onclick="showView('queue')"><span class="ic">☰</span>صف انتشار<span class="cnt" id="queueCount"></span></button>
   <button class="navitem" data-view="library" onclick="showView('library')"><span class="ic">❏</span>کتابخانه محتوا</button>
   <button class="navitem" data-view="automation" onclick="showView('automation')"><span class="ic">⚡</span>اتوماسیون</button>
+  <button class="navitem" data-view="instagram" onclick="showView('instagram')"><span class="ic">◎</span>اینستاگرام هوشمند</button>
   <button class="navitem" data-view="channels" data-owner="1" onclick="showView('channels')"><span class="ic">◉</span>کانال‌ها</button>
   <button class="navitem" data-view="analytics" onclick="showView('analytics')"><span class="ic">↗</span>آمار و گزارش</button>
   <button class="navitem" data-view="history" onclick="showView('history')"><span class="ic">↺</span>تاریخچه</button>
@@ -96,6 +97,8 @@
       <label>کپشن بله</label><textarea id="cap-bale" style="min-height:60px"></textarea>
       <label>کپشن روبیکا</label><textarea id="cap-rubika" style="min-height:60px"></textarea>
       <label>کپشن ایتا</label><textarea id="cap-eitaa" style="min-height:60px"></textarea>
+      <label>کپشن اینستاگرام</label><textarea id="cap-instagram" style="min-height:60px"></textarea>
+      <label>کپشن فیسبوک</label><textarea id="cap-facebook" style="min-height:60px"></textarea>
     </details>
     <label>فایل (تا ۵۰ مگابایت هر فایل — تا ۱۰ فایل برای آلبوم: عکس، صوت، ویدیو، سند)</label>
     <input id="file" type="file" multiple>
@@ -103,14 +106,14 @@
     <button id="retryConvertBtn" class="ghost" style="display:none" onclick="retryConvert()">🔄 تلاش دوباره تبدیل</button>
     <p class="muted">اگه فایل اصلی بالای ۵۰ مگ باشه، سرور قبولش نمی‌کنه — اون موقع نسخه کم‌حجمِ تبدیل‌شده به هر ۴ کانال می‌ره.</p>
     <div class="row" style="margin-top:12px">
-      <button id="publishBtn" onclick="publish()">🚀 انتشار همزمان در ۴ کانال</button>
+      <button id="publishBtn" onclick="publish()">🚀 انتشار همزمان در همه کانال‌ها</button>
       <button class="ghost" onclick="saveDraft()">💾 ذخیره پیش‌نویس</button>
       <button class="ghost" onclick="previewPost()">👁️ پیش‌نمایش هر کانال</button>
       <button class="ghost" onclick="loadPosts()">🔄 تازه‌سازی تاریخچه</button>
     </div>
     <div class="row" style="margin-top:10px">
       <input id="scheduleAt" type="datetime-local" style="flex:1">
-      <button class="ghost" onclick="publishScheduled()">⏰ زمان‌بندی (فقط متن)</button>
+      <button class="ghost" onclick="publishScheduled()">⏰ زمان‌بندی متن و فایل</button>
     </div>
     <div class="grid" style="margin-top:12px">
       <div><label>برچسب‌ها (با ویرگول)</label><input id="postTags" placeholder="مناجات، ذکر، کمپین رمضان"></div>
@@ -119,6 +122,10 @@
         <option value="">بدون تکرار</option><option value="daily">روزانه</option>
         <option value="weekly">هفتگی</option><option value="monthly">ماهانه</option></select></div>
       <div><label>حذف خودکار در (اختیاری)</label><input id="postAutoDelete" type="datetime-local"></div>
+      <div><label>قالب اینستاگرام</label><select id="igFormat">
+        <option value="">خودکار (عکس=پست، ویدیو=ریلز، آلبوم=کاروسل)</option>
+        <option value="reel">ریلز</option><option value="story">استوری</option></select></div>
+      <div><label>یا انتخاب از کتابخانه رسانه</label><select id="mediaPick"><option value="">— بدون انتخاب —</option></select></div>
     </div>
     <p class="muted" id="charCount"></p>
     <p class="muted" id="publishMsg"></p>
@@ -248,10 +255,86 @@
   <h2>شبکه‌های بعدی</h2>
   <p class="muted">این شبکه‌ها در نقشه راه ایلقار هاب هستند و با اتصال رسمی هر پلتفرم فعال می‌شوند؛ تا آن روز، انتشارشان جعلی شبیه‌سازی نمی‌شود.</p>
   <div class="roadmap">
-    <div class="road"><b>اینستاگرام</b>پست، ریلز، استوری<br>نیازمند اتصال رسمی متا</div>
+    <div class="road"><b>اینستاگرام ✓</b>پست، ریلز، کاروسل، استوری<br>کامنت و دایرکت هوشمند</div>
+    <div class="road"><b>فیسبوک ✓</b>انتشار در پیج<br>متن، عکس و ویدیو</div>
     <div class="road"><b>واتساپ</b>کانال و پیام<br>نیازمند WhatsApp Business API</div>
     <div class="road"><b>آپارات / یوتیوب</b>انتشار ویدیو<br>در نقشه راه</div>
     <div class="road"><b>سروش، گپ، آی‌گپ</b>پیام‌رسان‌های داخلی<br>در نقشه راه</div>
+  </div>
+</section>
+
+
+<section id="view-instagram" style="display:none">
+  <div class="card">
+    <h2>◎ اینستاگرام هوشمند</h2>
+    <div id="igProfile"><p class="muted">در حال بارگذاری…</p></div>
+    <div class="row" style="margin-top:10px">
+      <button class="ghost" onclick="loadIg()">🔄 تازه‌سازی</button>
+      <button class="ghost" onclick="loadIgComments()">💬 کامنت‌ها</button>
+      <button class="ghost" onclick="loadIgDms()">📩 دایرکت‌ها</button>
+      <button class="ghost" onclick="loadFlows()">⚡ سناریوها</button>
+      <button class="ghost" onclick="loadLeads()">🧲 لیدها</button>
+    </div>
+    <div id="igBody" style="margin-top:14px"></div>
+  </div>
+
+  <div class="card">
+    <h2>⚡ ساخت سناریوی هوشمند (کامنت و دایرکت)</h2>
+    <p class="muted">مثل نوین‌هاب، ولی کامل‌تر: کلمه کلیدی در کامنت یا دایرکت → پاسخ خودکار، دکمه و لینک، فرم شماره تماس، شرط فالو و یادآوری.</p>
+    <div class="grid">
+      <div><label>نام سناریو</label><input id="flowName" placeholder="مثلاً: قیمت دوره"></div>
+      <div><label>شروع سناریو</label><select id="flowTrigger">
+        <option value="comment_keyword">کلمه در کامنت ← دایرکت</option>
+        <option value="dm_keyword">کلمه در دایرکت</option>
+        <option value="welcome">خوشامد اولین دایرکت</option>
+        <option value="story_reply">پاسخ به استوری</option></select></div>
+      <div><label>کلمه کلیدی (چندتا با ویرگول)</label><input id="flowKeyword" placeholder="قیمت، هزینه، ثبت نام"></div>
+      <div><label>نوع پاسخ</label><select id="flowAction">
+        <option value="reply">پاسخ در دایرکت</option>
+        <option value="comment_and_dm">پاسخ کامنت + دایرکت</option>
+        <option value="comment_reply">فقط پاسخ زیر کامنت</option>
+        <option value="form">فرم: گرفتن شماره موبایل (لید)</option></select></div>
+    </div>
+    <label>متن پاسخ</label><textarea id="flowText" style="min-height:70px" placeholder="سلام 🌿 قیمت و جزئیات اینجاست…"></textarea>
+    <div class="grid">
+      <div><label>عنوان دکمه (اختیاری)</label><input id="flowBtn" placeholder="مشاهده و خرید"></div>
+      <div><label>لینک دکمه</label><input id="flowUrl" dir="ltr" style="text-align:left" placeholder="https://…"></div>
+      <div><label>لینک عکس (اختیاری)</label><input id="flowImg" dir="ltr" style="text-align:left" placeholder="https://…/image.jpg"></div>
+      <div><label>یادآوری بعد از چند ساعت (۰=خاموش)</label><input id="flowReminder" type="number" min="0" max="23" value="0"></div>
+    </div>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="flowGate" style="width:auto"> شرط فالو: فقط فالوئرها محتوا را بگیرند</label>
+    <div class="row" style="margin-top:12px"><button onclick="addFlow()">ساخت سناریو</button></div>
+    <div id="flowsList" style="margin-top:14px"></div>
+  </div>
+
+  <div class="card">
+    <h2>🔌 اتصال متا (اینستاگرام + فیسبوک)</h2>
+    <p class="muted">۱) حساب اینستاگرام باید <b>بیزینسی/کریتور</b> و به یک <b>پیج فیسبوک</b> وصل باشد.
+    ۲) در <span dir="ltr">developers.facebook.com</span> یک اپ بسازید و توکن بلندمدت با دسترسی‌های
+    <span dir="ltr">instagram_basic, instagram_content_publish, instagram_manage_comments, instagram_manage_messages, pages_show_list, pages_manage_posts</span> بگیرید.
+    برای حساب خودتان (ادمین اپ) بدون App Review کار می‌کند؛ برای حساب مشتری‌ها App Review متا لازم است.
+    ۳) توکن را اینجا بگذارید تا پیج و اینستاگرام خودکار پیدا و وصل شوند.</p>
+    <label>توکن دسترسی متا</label>
+    <input id="metaToken" type="password" dir="ltr" style="text-align:left" placeholder="EAAB…">
+    <div class="row" style="margin-top:10px"><button onclick="discoverMeta()">🔍 پیدا کردن و اتصال خودکار</button></div>
+    <p class="muted" id="metaMsg"></p>
+    <h3 style="margin-top:18px">وب‌هوک کامنت و دایرکت هوشمند</h3>
+    <p class="muted">در تنظیمات اپ متا، Webhook را روی آدرس زیر بگذارید و فیلدهای <span dir="ltr">messages</span> و <span dir="ltr">comments</span> را فعال کنید.
+    یا بدون وب‌هوک، «بررسی دوره‌ای کامنت‌ها» را روشن کنید تا پنل خودش هر دقیقه چک کند.</p>
+    <p dir="ltr" style="text-align:left" id="webhookUrl"></p>
+    <div class="grid">
+      <div><label>Verify Token (خودتان انتخاب کنید)</label><input id="metaVerify" dir="ltr" style="text-align:left"></div>
+      <div><label>App Secret (اختیاری)</label><input id="metaSecret" type="password" dir="ltr" style="text-align:left"></div>
+    </div>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="igPoll" style="width:auto"> بررسی دوره‌ای کامنت‌ها هر دقیقه (بدون وب‌هوک)</label>
+    <div class="row" style="margin-top:10px"><button class="ghost" onclick="saveMetaSettings()">ذخیره تنظیمات متا</button></div>
+  </div>
+
+  <div class="card">
+    <h2>🗄️ کتابخانه رسانه (فضای ذخیره)</h2>
+    <p class="muted">عکس و ویدیو تا ۲۵ مگابایت اینجا ذخیره می‌شود و از بخش ساخت محتوا قابل انتخاب است؛ پست فایل‌دار زمان‌بندی‌شده هم از همین فضا استفاده می‌کند.</p>
+    <div class="row"><input id="mediaFile" type="file" style="flex:1"><button onclick="uploadMedia()">آپلود</button></div>
+    <div id="mediaList" style="margin-top:12px"></div>
   </div>
 </section>
 
@@ -277,7 +360,7 @@
 </div>
 <div id="toast"></div>
 <script>
-const PLATFORMS = [["telegram","تلگرام"],["bale","بله"],["rubika","روبیکا"],["eitaa","ایتا"]];
+const PLATFORMS = [["telegram","تلگرام"],["bale","بله"],["rubika","روبیکا"],["eitaa","ایتا"],["instagram","اینستاگرام"],["facebook","فیسبوک"]];
 async function api(path, opts={}) {
   const r = await fetch(path, { ...opts, headers: { "content-type":"application/json", ...(opts.headers||{}) } });
   return r.json();
@@ -364,9 +447,11 @@ const CHANNEL_DEFAULTS = {
   bale: { name: "کتابخوانی معنوی", address: "@spiritual_mind1", channel_link: "https://ble.ir/spiritual_mind1", link_finder_url: "https://ble.ir/spiritual_mind1/8651059482215140053/1731314884370", addressHint: "آیدی کانال با @ — مثل @spiritual_mind1" },
   rubika: { name: "کتابخوانی معنوی", address: "", channel_link: "https://rubika.ir/spiritual_mind", link_finder_url: "", addressHint: "شناسه GUID کانال — مثل c0CFVFy062f66706611214aa09318122" },
   eitaa: { name: "کتابخوانی معنوی", address: "11316188", channel_link: "https://eitaa.com/spiritual_mind1", link_finder_url: "", addressHint: "شناسه عددی کانال — مثل 11316188" },
+  instagram: { name: "اینستاگرام", address: "", channel_link: "https://instagram.com/alimoghaddam.ir", link_finder_url: "", addressHint: "آیدی عددی حساب بیزینسی اینستاگرام (از دکمه کشف خودکار پایین)" },
+  facebook: { name: "فیسبوک", address: "", channel_link: "https://facebook.com/", link_finder_url: "", addressHint: "آیدی عددی پیج فیسبوک (از دکمه کشف خودکار پایین)" },
 };
-const CHANNEL_LABELS = { telegram: "تلگرام", bale: "بله", rubika: "روبیکا", eitaa: "ایتا" };
-const CHANNEL_TOKEN_LABELS = { telegram: "توکن ربات تلگرام", bale: "توکن ربات بله", rubika: "توکن ربات روبیکا", eitaa: "توکن ایتایار (API)" };
+const CHANNEL_LABELS = { telegram: "تلگرام", bale: "بله", rubika: "روبیکا", eitaa: "ایتا", instagram: "اینستاگرام", facebook: "فیسبوک" };
+const CHANNEL_TOKEN_LABELS = { telegram: "توکن ربات تلگرام", bale: "توکن ربات بله", rubika: "توکن ربات روبیکا", eitaa: "توکن ایتایار (API)", instagram: "توکن دسترسی متا (بلندمدت)", facebook: "توکن پیج فیسبوک" };
 let savedChannels = {};
 let savedHeaders = {};
 let savedSignatures = {};
@@ -1243,7 +1328,7 @@ async function postPublishForm(fd, url) {
 }
 function deliverySummary(list) {
   if (!list || !list.length) return "";
-  return list.map(d => `${CHANNEL_LABELS[d.platform] || d.platform}: ${d.status === "sent" ? "رسید ✅" : "ناموفق ❌" + (d.error ? " — " + d.error : "")}`).join(" | ");
+  return list.map(d => `${CHANNEL_LABELS[d.platform] || d.platform}: ${d.status === "sent" ? "رسید ✅" : d.status === "skipped" ? "رد شد ⏭️" : "ناموفق ❌" + (d.error ? " — " + d.error : "")}`).join(" | ");
 }
 // Two-phase publish when a converted copy exists (single file). The old code
 // sent the original AND the converted file in ONE giant request (e.g.

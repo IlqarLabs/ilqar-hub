@@ -11,6 +11,10 @@ binding = "DB"
 database_name = "ilqar-hub"
 database_id = "62cd4546-c56b-4fa8-abc1-f72e620831c1"
 
+[[kv_namespaces]]
+binding = "MEDIA"
+id = "be94a9985ccc4e2a83117c7a3bc4e507"
+
 [assets]
 binding = "ASSETS"
 directory = "./public"

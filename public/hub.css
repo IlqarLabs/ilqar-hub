@@ -142,3 +142,5 @@ body.pre-auth main{max-width:980px}
   .cal .day{min-height:58px;padding:5px}.cal .ev{display:none}.cal .day.has .dn:after{content:" ●";color:var(--accent2)}
   .hero h2{font-size:25px}
 }
+.p-instagram{background:linear-gradient(135deg,#feda75,#fa7e1e,#d62976,#962fbf,#4f5bd5)}
+.p-facebook{background:linear-gradient(135deg,#1877f2,#0d5cb6)}

@@ -4,8 +4,8 @@
   const $ = (id) => document.getElementById(id);
   const faNum = (n) => Number(n || 0).toLocaleString("fa-IR");
   const faDate = (t) => new Date(t).toLocaleString("fa-IR", { dateStyle: "medium", timeStyle: "short" });
-  const PL = { telegram: "تلگرام", bale: "بله", rubika: "روبیکا", eitaa: "ایتا" };
-  const PLI = { telegram: "ت", bale: "ب", rubika: "ر", eitaa: "ا" };
+  const PL = { telegram: "تلگرام", bale: "بله", rubika: "روبیکا", eitaa: "ایتا", instagram: "اینستاگرام", facebook: "فیسبوک" };
+  const PLI = { telegram: "ت", bale: "ب", rubika: "ر", eitaa: "ا", instagram: "◎", facebook: "f" };
   let dash = null, calCursor = new Date(), libraryItems = [], rules = [];
 
   window.toast = function (t) {
@@ -16,13 +16,13 @@
   /* ---------- navigation ---------- */
   const VIEW_OF = {
     "view-dashboard": "dashboard", composeCard: "compose", assistantCard: "compose",
-    "view-calendar": "calendar", "view-queue": "queue", "view-library": "library",
+    "view-calendar": "calendar", "view-queue": "queue", "view-library": "library", "view-instagram": "instagram",
     topSmartCard: "automation", smartCard: "automation", "view-automation": "automation",
     channelsCard: "channels", roadmapCard: "channels", "view-analytics": "analytics",
     historyCard: "history", adminsCard: "team", settingsCard: "settings", "view-settings": "settings",
   };
   const TITLES = { dashboard: "داشبورد", compose: "ساخت محتوا", calendar: "تقویم محتوایی", queue: "صف انتشار",
-    library: "کتابخانه محتوا", automation: "اتوماسیون", channels: "کانال‌ها", analytics: "آمار و گزارش",
+    library: "کتابخانه محتوا", automation: "اتوماسیون", instagram: "اینستاگرام هوشمند", channels: "کانال‌ها", analytics: "آمار و گزارش",
     history: "تاریخچه انتشار", team: "تیم و ادمین‌ها", settings: "تنظیمات" };
   window.showView = function (v) {
     document.querySelectorAll(".navitem").forEach((b) => b.classList.toggle("active", b.dataset.view === v));
@@ -41,6 +41,7 @@
     if (v === "queue") loadQueue();
     if (v === "library") loadLibrary();
     if (v === "automation") loadRules();
+    if (v === "instagram") { loadIg(); loadFlows(); loadMedia(); }
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
   window.hubOnAuth = function () {
@@ -59,6 +60,8 @@
     if (g("postTags")) fd.append("tags", g("postTags"));
     if (g("postCampaign")) fd.append("campaign", g("postCampaign"));
     if (g("postRepeat")) fd.append("repeat_rule", g("postRepeat"));
+    if (g("igFormat")) fd.append("ig_format", g("igFormat"));
+    if (g("mediaPick")) fd.append("media_key", g("mediaPick"));
     const ad = g("postAutoDelete");
     if (ad) { const t = new Date(ad).getTime(); if (t > Date.now()) fd.append("auto_delete_at", String(t)); }
   };
@@ -342,4 +345,162 @@
   document.addEventListener("DOMContentLoaded", () => {
     const t = $("text"); if (t) t.addEventListener("input", charCount);
   });
+
+  /* ---------- Instagram smart ---------- */
+  const escH = (x) => String(x ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+  window.loadIg = async function () {
+    $("webhookUrl").textContent = location.origin + "/webhook/meta";
+    const r = await api("/api/instagram/insights");
+    if (!r.ok) { $("igProfile").innerHTML = `<p class="muted">⚠️ ${escH(r.error)}</p>`; return; }
+    const p = r.profile || {}, m = r.metrics || {};
+    $("igProfile").innerHTML = `<div class="row" style="align-items:center;gap:14px">
+      ${p.profile_picture_url ? `<img src="${escH(p.profile_picture_url)}" style="width:56px;height:56px;border-radius:50%">` : ""}
+      <div><b dir="ltr">@${escH(p.username || "")}</b><div class="muted">${escH(p.name || "")}</div></div></div>
+      <div class="grid" style="margin-top:12px">
+        <div class="stat"><b>${faNum(p.followers_count)}</b><span>فالوئر</span></div>
+        <div class="stat"><b>${faNum(p.media_count)}</b><span>پست</span></div>
+        <div class="stat"><b>${m.reach != null ? faNum(m.reach) : "—"}</b><span>دسترسی امروز</span></div>
+        <div class="stat"><b>${m.profile_views != null ? faNum(m.profile_views) : "—"}</b><span>بازدید پروفایل</span></div>
+      </div>`;
+  };
+  window.loadIgComments = async function () {
+    $("igBody").innerHTML = "<p class='muted'>در حال گرفتن کامنت‌ها…</p>";
+    const r = await api("/api/instagram/comments");
+    if (!r.ok) { $("igBody").innerHTML = `<p class="muted">⚠️ ${escH(r.error)}</p>`; return; }
+    $("igBody").innerHTML = (r.items || []).map(({ post, comments }) => `
+      <div class="card" style="margin-bottom:10px">
+        <p class="muted">${escH((post.caption || "").slice(0, 90))} — ❤️ ${faNum(post.like_count)} — 💬 ${faNum(post.comments_count)}
+        ${post.permalink ? `<a href="${escH(post.permalink)}" target="_blank">مشاهده</a>` : ""}</p>
+        ${(comments || []).map((c) => `<div style="border-top:1px solid var(--border);padding:8px 0">
+          <b dir="ltr">@${escH(c.username || "")}</b> ${escH(c.text)}
+          <div class="row" style="margin-top:6px">
+            <input id="cr-${c.id}" placeholder="پاسخ…" style="flex:1">
+            <button class="small" onclick="replyComment('${c.id}')">پاسخ</button>
+            <button class="ghost small" onclick="hideComment('${c.id}', ${c.hidden ? "false" : "true"})">${c.hidden ? "نمایش" : "مخفی"}</button>
+          </div></div>`).join("") || "<p class='muted'>کامنتی نیست</p>"}
+      </div>`).join("") || "<p class='muted'>پستی پیدا نشد</p>";
+  };
+  window.replyComment = async function (id) {
+    const message = $("cr-" + id).value.trim(); if (!message) return;
+    const r = await api("/api/instagram/comment-reply", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ comment_id: id, message }) });
+    toast(r.ok ? "پاسخ ثبت شد ✅" : "❌ " + r.error); if (r.ok) loadIgComments();
+  };
+  window.hideComment = async function (id, hide) {
+    const r = await api("/api/instagram/comment-reply", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ comment_id: id, hide }) });
+    toast(r.ok ? "انجام شد ✅" : "❌ " + r.error); if (r.ok) loadIgComments();
+  };
+  window.loadIgDms = async function () {
+    $("igBody").innerHTML = "<p class='muted'>در حال گرفتن دایرکت‌ها…</p>";
+    const r = await api("/api/instagram/conversations");
+    if (!r.ok) { $("igBody").innerHTML = `<p class="muted">⚠️ ${escH(r.error)}</p>`; return; }
+    $("igBody").innerHTML = (r.conversations || []).map((c) => {
+      const who = (c.participants?.data || []).map((x) => x.username || x.name).filter(Boolean).join("، ");
+      const last = c.messages?.data?.[0];
+      return `<div style="border-top:1px solid var(--border);padding:10px 0">
+        <b>${escH(who)}</b> <span class="muted">${escH(last?.message || "")}</span>
+        <div class="row" style="margin-top:6px">
+          <input id="dm-${c.id}" placeholder="پاسخ دایرکت…" style="flex:1">
+          <button class="small" onclick="sendDm('${c.id}')">ارسال</button>
+        </div></div>`;
+    }).join("") || "<p class='muted'>گفتگویی نیست</p>";
+    window._dmConvs = r.conversations || [];
+  };
+  window.sendDm = async function (convId) {
+    const text = $("dm-" + convId).value.trim(); if (!text) return;
+    const conv = (window._dmConvs || []).find((c) => c.id === convId);
+    const other = (conv?.participants?.data || []).find((x) => x.id && x.username);
+    const target = other?.id || (conv?.participants?.data || [])[0]?.id;
+    const r = await api("/api/instagram/dm", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ig_user_id: target, text }) });
+    toast(r.ok ? "فرستاده شد ✅" : "❌ " + r.error);
+  };
+  const TRIGGER_FA = { dm_keyword: "کلمه در دایرکت", comment_keyword: "کلمه در کامنت", welcome: "خوشامد", story_reply: "پاسخ استوری" };
+  window.loadFlows = async function () {
+    const r = await api("/api/flows");
+    const flows = r.flows || [];
+    $("flowsList").innerHTML = flows.length ? flows.map((f) => `
+      <div class="row" style="justify-content:space-between;border-top:1px solid var(--border);padding:10px 0">
+        <div><b>${escH(f.name)}</b> <span class="badge">${TRIGGER_FA[f.trigger_type] || f.trigger_type}</span>
+        ${f.keyword ? `<span class="badge">«${escH(f.keyword)}»</span>` : ""}
+        ${f.follow_gate ? `<span class="badge">شرط فالو</span>` : ""}
+        <div class="muted">${escH((f.response_text || "").slice(0, 100))} — اجرا: ${faNum(f.hits)} بار</div></div>
+        <div class="row">
+          <button class="ghost small" onclick="toggleFlow('${f.id}', ${f.enabled ? "false" : "true"})">${f.enabled ? "خاموش" : "روشن"}</button>
+          <button class="ghost small" onclick="deleteFlow('${f.id}')">حذف</button>
+        </div></div>`).join("") : "<p class='muted'>هنوز سناریویی نساخته‌اید.</p>";
+  };
+  window.addFlow = async function () {
+    const body = {
+      name: $("flowName").value.trim(), trigger_type: $("flowTrigger").value,
+      keyword: $("flowKeyword").value.trim(), action: $("flowAction").value,
+      response_text: $("flowText").value.trim(), button_title: $("flowBtn").value.trim(),
+      response_url: $("flowUrl").value.trim(), image_url: $("flowImg").value.trim(),
+      reminder_hours: Number($("flowReminder").value) || 0, follow_gate: $("flowGate").checked,
+    };
+    if (!body.response_text && body.action !== "form") { toast("متن پاسخ را بنویسید"); return; }
+    const r = await api("/api/flows", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    toast(r.ok ? "سناریو ساخته شد ✅" : "❌ " + r.error); if (r.ok) loadFlows();
+  };
+  window.toggleFlow = async function (id, enabled) {
+    await api("/api/flows", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, enabled }) });
+    loadFlows();
+  };
+  window.deleteFlow = async function (id) {
+    if (!confirm("این سناریو حذف شود؟")) return;
+    await api("/api/flows?id=" + encodeURIComponent(id), { method: "DELETE" }); loadFlows();
+  };
+  window.loadLeads = async function () {
+    const r = await api("/api/leads");
+    const leads = r.leads || [];
+    $("igBody").innerHTML = `<div class="row"><b>لیدهای گرفته‌شده: ${faNum(leads.length)}</b>
+      <button class="ghost small" onclick="window.open('/api/leads?format=csv','_blank')">خروجی CSV</button></div>` +
+      (leads.map((l) => `<div style="border-top:1px solid var(--border);padding:8px 0">
+        <b dir="ltr">@${escH(l.username || "")}</b> — <span dir="ltr">${escH(l.data)}</span>
+        <span class="muted">${faDate(l.created_at)}</span></div>`).join("") || "<p class='muted'>هنوز لیدی ثبت نشده — سناریوی فرم بسازید.</p>");
+  };
+  window.discoverMeta = async function () {
+    const token = $("metaToken").value.trim();
+    if (!token) { $("metaMsg").textContent = "توکن را وارد کنید"; return; }
+    $("metaMsg").textContent = "در حال پیدا کردن پیج و اینستاگرام…";
+    const r = await api("/api/meta/discover", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token }) });
+    if (!r.ok) { $("metaMsg").textContent = "❌ " + r.error; return; }
+    const acc = (r.accounts || []).find((a) => a.instagram) || (r.accounts || [])[0];
+    if (!acc) { $("metaMsg").textContent = "❌ پیجی با این توکن پیدا نشد"; return; }
+    const c = await api("/api/meta/connect", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({
+      token, page_id: acc.pageId, page_name: acc.pageName, page_token: acc.pageToken,
+      instagram_id: acc.instagram?.id, instagram_name: acc.instagram?.username,
+    }) });
+    $("metaMsg").textContent = c.ok
+      ? `✅ وصل شد — پیج: ${acc.pageName}${acc.instagram ? " — اینستاگرام: @" + acc.instagram.username : " (اینستاگرام به این پیج وصل نیست)"}`
+      : "❌ " + c.error;
+    if (c.ok) { loadIg(); if (window.loadChannels) loadChannels(); }
+  };
+  window.saveMetaSettings = async function () {
+    const r = await api("/api/meta/settings", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({
+      verify_token: $("metaVerify").value.trim(), app_secret: $("metaSecret").value.trim(), ig_poll: $("igPoll").checked,
+    }) });
+    toast(r.ok ? "تنظیمات متا ذخیره شد ✅" : "❌ " + r.error);
+  };
+  window.loadMedia = async function () {
+    const r = await api("/api/media");
+    const items = r.items || [];
+    $("mediaList").innerHTML = items.length ? items.map((m) => `
+      <div class="row" style="justify-content:space-between;border-top:1px solid var(--border);padding:8px 0">
+        <span>${m.kind === "photo" ? "🖼️" : m.kind === "video" ? "🎬" : "🎵"} ${escH(m.name)} <span class="muted">${(m.size / 1048576).toFixed(1)} مگ</span></span>
+        <span class="row"><a href="${escH(m.url)}" target="_blank">مشاهده</a>
+        <button class="ghost small" onclick="deleteMedia('${m.id}')">حذف</button></span></div>`).join("")
+      : "<p class='muted'>کتابخانه خالی است.</p>";
+    const pick = $("mediaPick");
+    if (pick) pick.innerHTML = '<option value="">— بدون انتخاب —</option>' +
+      items.map((m) => `<option value="${escH(m.kv_key)}">${escH(m.name)}</option>`).join("");
+  };
+  window.uploadMedia = async function () {
+    const f = $("mediaFile").files[0]; if (!f) { toast("فایل انتخاب کنید"); return; }
+    const fd = new FormData(); fd.append("file", f);
+    const r = await api("/api/media", { method: "POST", body: fd });
+    toast(r.ok ? "آپلود شد ✅" : "❌ " + r.error); if (r.ok) loadMedia();
+  };
+  window.deleteMedia = async function (id) {
+    if (!confirm("این فایل حذف شود؟")) return;
+    await api("/api/media?id=" + encodeURIComponent(id), { method: "DELETE" }); loadMedia();
+  };
 })();
